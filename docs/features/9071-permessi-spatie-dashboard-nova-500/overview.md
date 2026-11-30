@@ -57,4 +57,5 @@ dump, ripresenterebbe l'errore. Il problema vale per ogni shard che monta il pac
 - `src/Policies/PermissionPolicy.php`
 - `tests/Unit/Policies/RoleAndPermissionPolicyTest.php`
 - `docs/features/9071-permessi-spatie-dashboard-nova-500/` (`overview.md`, `plan.md`, `notes.md`)
+- `docs/knowledge/autorizzazione-e-ruoli.md`
 - in forestas: il puntatore del submodule `wm-package`, dopo il merge di questa PR
