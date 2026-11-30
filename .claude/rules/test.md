@@ -53,9 +53,19 @@ Si applica quando scrivi o modifichi un test del package.
   `laravel/framework` e `symfony/yaml` nel lock, con Nova bloccato a 5.7.6 (verificato il
   19/11/2026 con `composer require --dev --dry-run`).
 
-- I test del package non girano in nessuna CI: le testsuite dei consumer includono solo i loro
-  `tests/`, e la CI di wm-package fallisce a «Install dependencies» (al 06/10/2026 tutti gli ultimi
-  100 run, dal 23/06/2026: ricontrolla prima di contarci). Il DB dipende dallo shard: maphub e
+- **I test del package girano in CI sulle sue PR, ma non da uno shard**: le testsuite dei consumer
+  includono solo i loro `tests/`, quindi un bump del submodule non li esegue. Il workflow
+  `run-tests` di wm-package invece funziona: verificato il 30/11/2026, `success` su tutte le PR
+  recenti in 4-6 minuti. (La nota precedente diceva che falliva a «Install dependencies», vero al
+  06/10/2026: non lo è più.)
+- **PHPStan nel package non controlla niente: il workflow è `disabled_manually` su GitHub.** Il
+  file `.github/workflows/phpstan.yml` è regolarmente su `develop` e su `main`, ma GitHub non lo
+  esegue e l'API dei run restituisce una lista vuota, quindi non si sa nemmeno da quando. Il debito
+  accumulato è grosso — 11.666 rilievi al 30/11/2026 — e `composer analyse` in locale li stampa
+  tutti: per sapere se il **tuo** lavoro ne aggiunge, filtra l'esito sui file che hai toccato
+  (`--error-format=json` e poi le chiavi di `files`), perche' il totale non dice nulla. Negli shard
+  che hanno PHPStan in CI, come forestas, il controllo c'è ed è un gate vero (oc:9062).
+- Il DB dipende dallo shard: maphub e
   osm2cai2 non impostano `DB_DATABASE` in `phpunit.xml` e usano il DB del `.env`, forestas e
   camminiditalia usano `forestas_testing`/`camminiditalia_testing`. Un test che usa tassonomie senza
   crearle passa dove ci sono e fallisce dove mancano: crea nel test ciò che usa, con identifier
