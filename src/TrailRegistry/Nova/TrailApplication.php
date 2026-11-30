@@ -266,8 +266,15 @@ class TrailApplication extends AbstractGeometryResource
             TrailApplicationModel::TRAIL_DATA_SHEET_COLLECTION => __('Trail data sheet'),
             TrailApplicationModel::AUTHORIZATIONS_COLLECTION => __('Authorizations'),
             TrailApplicationModel::MAINTENANCE_PLAN_COLLECTION => __('Maintenance plan'),
-            TrailApplicationModel::PHOTOS_COLLECTION => __('Photographs'),
         ];
+
+        // Le cinque fotografie sono voci distinte e numerate: cosi' chi
+        // istruisce la domanda sa quale far ricaricare al SUS, che la
+        // sostituisce rimandandola sulla sua collection (oc:9063). Il numero
+        // viene dalla posizione nell'elenco, per non riscrivere i nomi.
+        foreach (TrailApplicationModel::PHOTO_COLLECTIONS as $index => $collection) {
+            $collections[$collection] = __('Photograph :number', ['number' => $index + 1]);
+        }
 
         $fields = [];
 

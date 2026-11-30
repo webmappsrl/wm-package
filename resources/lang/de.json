@@ -92,13 +92,11 @@
     "The file contains no line with at least two points: a file with only points of interest, or a segment of a single point, does not describe a trail": "Die Datei enthält keine Linie mit mindestens zwei Punkten: eine Datei nur mit Points of Interest oder ein Segment mit nur einem Punkt beschreibt keinen Weg",
     "API data": "API-Daten",
     "The application has already been submitted and no longer accepts attachments": "Der Antrag wurde bereits übermittelt und nimmt keine Anhänge mehr an",
-    "The application already has the maximum of :max different photos": "Der Antrag enthält bereits die maximale Anzahl von :max verschiedenen Fotos",
     "The application is incomplete and cannot be submitted: see the missing fields and attachments": "Der Antrag ist unvollständig und kann nicht übermittelt werden: siehe die fehlenden Felder und Anhänge",
     "The application has already been decided and can no longer be submitted": "Über den Antrag wurde bereits entschieden und er kann nicht mehr übermittelt werden",
     "Attachments": "Anhänge",
     "Report": "Bericht",
     "Trail data sheet": "Datenblatt des Weges",
-    "Photographs": "Fotografien",
     "Authorizations": "Genehmigungen",
     "Maintenance plan": "Wartungsplan",
     "Not provided": "Nicht übermittelt",
@@ -160,5 +158,6 @@
     "The application has been cancelled and can no longer be submitted": "Der Antrag wurde storniert und kann nicht mehr übermittelt werden",
     "The application cannot be submitted: see the missing fields and attachments and the invalid values": "Der Antrag kann nicht übermittelt werden: siehe die fehlenden Felder und Anlagen sowie die unzulässigen Werte",
     "External reference": "Externes Aktenzeichen",
-    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "Name und E-Mail-Adresse eines Subjekts vom Typ `person` werden nicht an das Catasto übermittelt: Lassen Sie das Feld weg und rufen Sie die Daten mit der Vorgangsreferenz aus dem SUS ab."
+    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "Name und E-Mail-Adresse eines Subjekts vom Typ `person` werden nicht an das Catasto übermittelt: Lassen Sie das Feld weg und rufen Sie die Daten mit der Vorgangsreferenz aus dem SUS ab.",
+    "Photograph :number": "Fotografie :number"
 }

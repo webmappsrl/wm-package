@@ -28,17 +28,17 @@ class StoreAttachmentRequest extends FormRequest
      * con una traccia nuova e i numeri della vecchia: un disallineamento
      * silenzioso.
      *
+     * Sono nove: i quattro documenti del format e le cinque fotografie del
+     * campo 70, che da oc:9063 sono cinque collection distinte invece di una.
+     *
      * @return list<string>
      */
     public static function collections(): array
     {
-        return [
-            ...array_values(array_diff(
-                TrailApplication::SINGLE_FILE_COLLECTIONS,
-                [TrailApplication::ORIGINAL_GEOMETRY_COLLECTION]
-            )),
-            TrailApplication::PHOTOS_COLLECTION,
-        ];
+        return array_values(array_diff(
+            TrailApplication::SINGLE_FILE_COLLECTIONS,
+            [TrailApplication::ORIGINAL_GEOMETRY_COLLECTION]
+        ));
     }
 
     /**

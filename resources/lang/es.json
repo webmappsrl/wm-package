@@ -92,13 +92,11 @@
     "The file contains no line with at least two points: a file with only points of interest, or a segment of a single point, does not describe a trail": "El archivo no contiene ninguna línea con al menos dos puntos: un archivo con solo puntos de interés, o un segmento de un solo punto, no describe un sendero",
     "API data": "Datos de la API",
     "The application has already been submitted and no longer accepts attachments": "La solicitud ya se ha enviado y ya no acepta archivos adjuntos",
-    "The application already has the maximum of :max different photos": "La solicitud ya tiene el máximo de :max fotografías distintas",
     "The application is incomplete and cannot be submitted: see the missing fields and attachments": "La solicitud está incompleta y no se puede enviar: consulte los campos y archivos adjuntos que faltan",
     "The application has already been decided and can no longer be submitted": "La solicitud ya ha sido resuelta y ya no se puede enviar",
     "Attachments": "Adjuntos",
     "Report": "Informe",
     "Trail data sheet": "Ficha del sendero",
-    "Photographs": "Fotografías",
     "Authorizations": "Autorizaciones",
     "Maintenance plan": "Plan de mantenimiento",
     "Not provided": "No aportado",
@@ -160,5 +158,6 @@
     "The application has been cancelled and can no longer be submitted": "La solicitud ha sido anulada y ya no puede transmitirse",
     "The application cannot be submitted: see the missing fields and attachments and the invalid values": "La solicitud no se puede transmitir: consulta los campos y adjuntos que faltan y los valores no admitidos",
     "External reference": "Referencia externa",
-    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "El nombre y la dirección de correo electrónico de un sujeto `person` no se transmiten al Catasto: omite el campo y recupera el dato del SUS mediante la referencia del expediente."
+    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "El nombre y la dirección de correo electrónico de un sujeto `person` no se transmiten al Catasto: omite el campo y recupera el dato del SUS mediante la referencia del expediente.",
+    "Photograph :number": "Fotografía :number"
 }

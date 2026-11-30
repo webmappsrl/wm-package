@@ -77,7 +77,7 @@ function allegatoReso(TrailApplication $resource, string $label): string
     return (string) $field->value;
 }
 
-it('ha un campo per ciascuna delle cinque collection di allegati', function () {
+it('ha un campo per ciascuna delle nove collection di allegati', function () {
     $resource = new TrailApplication(TrailApplicationModel::factory()->create());
 
     $labels = collect(campiDellaResourceConAllegati($resource->fields(app(NovaRequest::class))))
@@ -88,7 +88,20 @@ it('ha un campo per ciascuna delle cinque collection di allegati', function () {
         ->and($labels)->toContain(__('Trail data sheet'))
         ->and($labels)->toContain(__('Authorizations'))
         ->and($labels)->toContain(__('Maintenance plan'))
-        ->and($labels)->toContain(__('Photographs'));
+        ->and($labels)->toContain(__('Photograph :number', ['number' => 1]))
+        ->and($labels)->toContain(__('Photograph :number', ['number' => 5]));
+});
+
+it('mette le cinque fotografie in ordine, dopo i documenti', function () {
+    $resource = new TrailApplication(TrailApplicationModel::factory()->create());
+
+    $labels = collect(campiDellaResourceConAllegati($resource->fields(app(NovaRequest::class))))
+        ->map(fn ($f) => (string) $f->name)
+        ->values();
+
+    $photos = collect(range(1, 5))->map(fn (int $n) => __('Photograph :number', ['number' => $n]));
+
+    expect($labels->intersect($photos)->values()->all())->toBe($photos->all());
 });
 
 it('dice «non trasmesso» per una collection vuota invece di sparire', function () {
@@ -114,24 +127,27 @@ it('mostra un documento come collegamento col nome del file', function () {
 it('mostra una fotografia come anteprima', function () {
     $application = TrailApplicationModel::factory()->create();
     $application->addMedia(UploadedFile::fake()->image('rilievo.jpg'))
-        ->toMediaCollection(TrailApplicationModel::PHOTOS_COLLECTION);
+        ->toMediaCollection(TrailApplicationModel::PHOTO_3_COLLECTION);
 
-    $reso = allegatoReso(new TrailApplication($application->fresh()), __('Photographs'));
+    $reso = allegatoReso(new TrailApplication($application->fresh()), __('Photograph :number', ['number' => 3]));
 
     expect($reso)->toContain('<img ')
         ->and($reso)->toContain('rilievo.jpg');
 });
 
-it('mostra tutte le fotografie, non solo la prima', function () {
+it('tiene ogni fotografia nel suo posto, e dice quali mancano', function () {
+    // E' il punto del lavoro: l'istruttore sa quale fotografia far ricaricare.
     $application = TrailApplicationModel::factory()->create();
-    foreach (['uno.jpg', 'due.jpg', 'tre.jpg'] as $nome) {
-        $application->addMedia(UploadedFile::fake()->image($nome))
-            ->toMediaCollection(TrailApplicationModel::PHOTOS_COLLECTION);
-    }
+    $application->addMedia(UploadedFile::fake()->image('uno.jpg'))
+        ->toMediaCollection(TrailApplicationModel::PHOTO_1_COLLECTION);
+    $application->addMedia(UploadedFile::fake()->image('quattro.jpg'))
+        ->toMediaCollection(TrailApplicationModel::PHOTO_4_COLLECTION);
 
-    $reso = allegatoReso(new TrailApplication($application->fresh()), __('Photographs'));
+    $resource = new TrailApplication($application->fresh());
 
-    expect(substr_count($reso, '<img '))->toBe(3);
+    expect(allegatoReso($resource, __('Photograph :number', ['number' => 1])))->toContain('uno.jpg')
+        ->and(allegatoReso($resource, __('Photograph :number', ['number' => 4])))->toContain('quattro.jpg')
+        ->and(allegatoReso($resource, __('Photograph :number', ['number' => 2])))->toContain(__('Not provided'));
 });
 
 it('non mette gli allegati nel form di modifica', function () {
@@ -139,7 +155,7 @@ it('non mette gli allegati nel form di modifica', function () {
     // sbagliato non si sostituisce dall'ufficio, si rifa' la domanda.
     $application = TrailApplicationModel::factory()->create();
     $application->addMedia(UploadedFile::fake()->image('rilievo.jpg'))
-        ->toMediaCollection(TrailApplicationModel::PHOTOS_COLLECTION);
+        ->toMediaCollection(TrailApplicationModel::PHOTO_1_COLLECTION);
 
     $resource = new TrailApplication($application->fresh());
 
@@ -147,6 +163,6 @@ it('non mette gli allegati nel form di modifica', function () {
         ->map(fn ($f) => (string) $f->name)
         ->all();
 
-    expect($labels)->not->toContain(__('Photographs'))
+    expect($labels)->not->toContain(__('Photograph :number', ['number' => 1]))
         ->and($labels)->not->toContain(__('Report'));
 });

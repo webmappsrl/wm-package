@@ -50,8 +50,15 @@ class TrailApplicationFactory extends Factory
                 $application->writeApiData(static::completeApiData());
 
                 foreach (TrailApplication::requiredAttachments() as $collection) {
+                    // Una collection fotografica riceve un'immagine, non un PDF:
+                    // il campo 70 vuole immagini, e un test che ne legge una si
+                    // troverebbe un documento (oc:9063).
+                    $file = in_array($collection, TrailApplication::PHOTO_COLLECTIONS, true)
+                        ? UploadedFile::fake()->image($collection.'.jpg')
+                        : UploadedFile::fake()->createWithContent($collection.'.pdf', $collection);
+
                     $application
-                        ->addMedia(UploadedFile::fake()->createWithContent($collection.'.pdf', $collection))
+                        ->addMedia($file)
                         ->preservingOriginal()
                         ->toMediaCollection($collection);
                 }

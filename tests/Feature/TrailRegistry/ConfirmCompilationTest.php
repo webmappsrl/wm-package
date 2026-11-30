@@ -56,14 +56,14 @@ it('rifiuta e dice cosa manca, lasciando il fascicolo in compilazione', function
 it('tiene separati i campi e gli allegati mancanti', function () {
     $application = TrailApplication::factory()->complete()->create();
     $application->writeApiData([]);
-    $application->clearMediaCollection('photos');
+    $application->clearMediaCollection('photo_1');
 
     try {
         app(TrailRegistryService::class)->confirmCompilation($application);
         $this->fail('doveva sollevare');
     } catch (ApplicationIncompleteException $e) {
         expect($e->missing()['fields'])->toBe(TrailApplication::requiredApiFields())
-            ->and($e->missing()['attachments'])->toBe(['photos']);
+            ->and($e->missing()['attachments'])->toBe(['photo_1']);
     }
 });
 

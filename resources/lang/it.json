@@ -665,13 +665,11 @@
     "The GeoJSON file is not valid JSON": "Il file GeoJSON non è un JSON valido",
     "The file contains no line with at least two points: a file with only points of interest, or a segment of a single point, does not describe a trail": "Il file non contiene nessuna linea con almeno due punti: un file di soli punti di interesse, o un segmento di un solo punto, non descrive un sentiero",
     "The application has already been submitted and no longer accepts attachments": "L'istanza è già stata trasmessa e non accetta più allegati",
-    "The application already has the maximum of :max different photos": "L'istanza ha già il massimo di :max fotografie diverse",
     "The application is incomplete and cannot be submitted: see the missing fields and attachments": "L'istanza è incompleta e non può essere trasmessa: vedi i campi e gli allegati mancanti",
     "The application has already been decided and can no longer be submitted": "L'istanza è già stata decisa e non può più essere trasmessa",
     "Attachments": "Allegati",
     "Report": "Relazione",
     "Trail data sheet": "Scheda dati del sentiero",
-    "Photographs": "Documentazione fotografica",
     "Authorizations": "Autorizzazioni",
     "Maintenance plan": "Piano di manutenzione",
     "Not provided": "Non trasmesso",
@@ -752,5 +750,6 @@
     "The application has been cancelled and can no longer be submitted": "La domanda è stata annullata e non può più essere trasmessa",
     "The application cannot be submitted: see the missing fields and attachments and the invalid values": "La domanda non si può trasmettere: vedi i campi e gli allegati mancanti e i valori non ammessi",
     "External reference": "Riferimento esterno",
-    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "Il nome e la e-mail di un soggetto `person` non si trasmettono al Catasto: ometti il campo e recupera il dato dal SUS con il riferimento della pratica."
+    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "Il nome e la e-mail di un soggetto `person` non si trasmettono al Catasto: ometti il campo e recupera il dato dal SUS con il riferimento della pratica.",
+    "Photograph :number": "Fotografia :number"
 }

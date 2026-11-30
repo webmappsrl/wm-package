@@ -1,18 +1,17 @@
 <?php
 
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Wm\WmPackage\Models\App;
-use Wm\WmPackage\Services\Models\UgcMediaHashService;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
 
 /**
- * Le sei collection dell'istanza (oc:8960). Le cinque documentali tengono un
- * file solo, perche' il protocollo concordato con lo sportello prevede i retry
- * e un reinvio deve sostituire, non affiancare. La galleria fotografica no: ne
- * contiene fino a cinque, e si difende dai reinvii riconoscendo il contenuto.
+ * Le dieci collection dell'istanza (oc:8960, oc:9063). Tengono tutte un file
+ * solo, perche' il protocollo concordato con lo sportello prevede i retry e un
+ * reinvio deve sostituire, non affiancare. Le fotografie non fanno eccezione:
+ * il campo 70 del format ne ammette da una a cinque, e sono cinque collection
+ * distinte invece di una galleria.
  */
 beforeEach(function () {
     runTrailRegistryStubs();
@@ -35,7 +34,7 @@ beforeEach(function () {
     Storage::fake('public');
 });
 
-it('registra le sei collection dell istanza', function () {
+it('registra le dieci collection dell istanza', function () {
     $application = TrailApplication::factory()->create();
 
     $names = collect($application->getRegisteredMediaCollections())->pluck('name')->all();
@@ -44,56 +43,48 @@ it('registra le sei collection dell istanza', function () {
         'report',
         'original_geometry',
         'trail_data_sheet',
-        'photos',
         'authorizations',
         'maintenance_plan',
+        'photo_1',
+        'photo_2',
+        'photo_3',
+        'photo_4',
+        'photo_5',
     );
 });
 
-it('tiene un solo file nelle collection documentali, piu di uno nella galleria', function () {
+it('tiene un solo file in ogni collection dell istanza', function () {
     $application = TrailApplication::factory()->create();
-    $documentali = ['report', 'original_geometry', 'trail_data_sheet', 'authorizations', 'maintenance_plan'];
-    $nostre = array_merge($documentali, ['photos']);
+    $ours = array_merge(
+        TrailApplication::SINGLE_FILE_COLLECTIONS,
+        TrailApplication::PHOTO_COLLECTIONS,
+    );
 
-    $trovate = collect($application->getRegisteredMediaCollections())
-        ->filter(fn ($collection) => in_array($collection->name, $nostre, true));
+    $found = collect($application->getRegisteredMediaCollections())
+        ->filter(fn ($collection) => in_array($collection->name, $ours, true));
 
     // Senza questa riga il ciclo sotto non assertirebbe nulla finche' le
     // collection non esistono, e il test passerebbe per vuoto.
-    expect($trovate)->toHaveCount(count($nostre));
+    expect($found)->toHaveCount(count(array_unique($ours)));
 
-    foreach ($trovate as $collection) {
-        expect($collection->singleFile)->toBe(in_array($collection->name, $documentali, true));
+    foreach ($found as $collection) {
+        expect($collection->singleFile)->toBeTrue();
     }
 });
 
-it('non aggiunge due volte la stessa foto reinviata', function () {
+it('tiene fuori dal sentiero pubblicato ogni allegato dell istruttoria', function () {
+    // All'approvazione i media dell'istanza vengono copiati sul sentiero, meno
+    // quelli elencati in COLLECTIONS_NOT_COPIED_ON_APPROVAL. E' una lista di
+    // esclusione: una collection che manca viene pubblicata, e Media::copy()
+    // duplica il file sul disco, quindi la copia non si disfa scollegandola.
     $application = TrailApplication::factory()->create();
 
-    // Stessi byte, nome diverso: e' cosi' che arriva un reinvio dopo un
-    // timeout — lo stesso che fa l'app UGC con i suoi retry, dove i nomi sono
-    // posizionali (oc:8718). Un nome diverso non ne fa una fotografia nuova.
-    $application->addPhoto(UploadedFile::fake()->createWithContent('vetta.jpg', 'i byte della fotografia'));
-    $application->addPhoto(UploadedFile::fake()->createWithContent('image_0.jpg', 'i byte della fotografia'));
+    // Fuori dal conto le due collection che non sono allegati dell'istruttoria:
+    // il tracciato, che sul sentiero ci va apposta, e la `default` del modello
+    // base, che nessuna chiamata del canale scrive.
+    $registered = collect($application->getRegisteredMediaCollections())
+        ->pluck('name')
+        ->reject(fn (string $name) => in_array($name, [TrailApplication::ORIGINAL_GEOMETRY_COLLECTION, 'default'], true));
 
-    expect($application->fresh()->getMedia(TrailApplication::PHOTOS_COLLECTION))->toHaveCount(1);
-});
-
-it('aggiunge una fotografia che non c era', function () {
-    $application = TrailApplication::factory()->create();
-
-    $application->addPhoto(UploadedFile::fake()->createWithContent('vetta.jpg', 'la prima'));
-    $application->addPhoto(UploadedFile::fake()->createWithContent('valle.jpg', 'la seconda'));
-
-    expect($application->fresh()->getMedia(TrailApplication::PHOTOS_COLLECTION))->toHaveCount(2);
-});
-
-it('scrive l hash della foto, cosi che il confronto dopo non riapra il file', function () {
-    $application = TrailApplication::factory()->create();
-    $file = UploadedFile::fake()->createWithContent('vetta.jpg', 'i byte della fotografia');
-    $atteso = UgcMediaHashService::make()->hashOfFile($file->getRealPath());
-
-    $media = $application->addPhoto($file);
-
-    expect($media->getCustomProperty(UgcMediaHashService::HASH_PROPERTY))->toBe($atteso);
+    expect($registered->diff(TrailApplication::COLLECTIONS_NOT_COPIED_ON_APPROVAL)->all())->toBe([]);
 });
