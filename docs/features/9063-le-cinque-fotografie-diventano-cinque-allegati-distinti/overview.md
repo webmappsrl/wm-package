@@ -1,5 +1,5 @@
 > Ticket: oc:9063
-> Stato: approvata il 2026-11-30
+> Stato: chiusa il 2026-11-30 · approvata il 2026-11-30
 
 # Le cinque fotografie diventano cinque allegati distinti, e si sostituiscono come tutti gli altri
 
@@ -36,7 +36,7 @@ documentare una forma ibrida, metà collection e metà elenco ordinato.
 Il caso è concreto e l'ha portato Engineering nella call di chiusura FORES_02 del 23/11/2026.
 Moreno Santucci: «immagina che l'operatore in fase di compilazione della domanda carica 5 foto e
 una di queste 5 è sbiadita, per esempio non si vede e l'istruttore chiede di ricaricare quella
-foto». Giuseppe Bonfanti ha confermato il limite di oggi — «le foto non possono essere sostituite,
+foto». Giuseppe Bonfanti ha confermato il limite di allora — «le foto non possono essere sostituite,
 possono essere solo aggiunte. Al momento, almeno» — e, poco dopo, che è l'unico allegato a
 comportarsi così: «al momento tutti gli allegati single Choice se lo ricarichi lui cambia. L'unica
 cosa che non è stata fatta al momento è sulle foto».
@@ -112,52 +112,63 @@ UAT, che il reset notturno azzera, e una produzione non esiste.
   sua collection, senza toccare le altre quattro e senza cancellare nulla.
   *Fonte:* Moreno Santucci, call del 23/11/2026 — «l'operatore carica 5 foto e una di queste 5 è
   sbiadita, e l'istruttore chiede di ricaricare quella foto».
+  - Verifica: [StoreAttachmentTest.php](../../../tests/Feature/TrailRegistry/StoreAttachmentTest.php) › `sostituisce la fotografia rimandata sulla stessa collection`, `non tocca le altre fotografie quando ne sostituisce una`
 
 - <a id="r2"></a>**R2** — Le fotografie sono al massimo cinque per costruzione, non per una regola
   che qualcuno deve far rispettare: non esiste più un errore «hai superato il massimo», e il
   reinvio della stessa fotografia non è un caso da riconoscere.
+  - Verifica: [TrailApplicationMediaTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationMediaTest.php) › `registra le dieci collection dell istanza`, `tiene un solo file in ogni collection dell istanza`
 
 - <a id="r3"></a>**R3** — La conferma pretende `photo_1` e accetta che le altre quattro manchino,
   esattamente come pretende la relazione e accetta che manchino le autorizzazioni.
   *Fonte:* Format istanza, campo 70 — «da una a cinque»; forma decisa dal dev il 30/11/2026.
+  - Verifica: [ConfirmApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/ConfirmApplicationEndpointTest.php) › `conferma con la sola prima fotografia`, `non conferma se manca la prima fotografia, anche con le altre caricate`
 
 - <a id="r4"></a>**R4** — Le fotografie non hanno nessun controllo che gli altri allegati non
   abbiano: niente confronto per contenuto, nessun messaggio d'errore dedicato. Due fotografie
   identiche su due collection diverse sono accettate, e il duplicato lo vede chi istruisce.
+  - Verifica: [StoreAttachmentTest.php](../../../tests/Feature/TrailRegistry/StoreAttachmentTest.php) › `accetta la stessa fotografia su due collection diverse`, `rifiuta il vecchio nome della collection delle fotografie`
 
 - <a id="r5"></a>**R5** — Chi legge l'istanza dal canale sa, per ciascuna delle cinque, se la
   fotografia c'è o manca.
+  - Verifica: [ShowApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/ShowApplicationEndpointTest.php) › `conta gli allegati caricati per collection, con zero dove mancano`
 
 - <a id="r6"></a>**R6** — L'istruttore vede in Nova le cinque fotografie come cinque voci
   numerate, così può chiedere al SUS di ricaricare *quella*; un posto vuoto dice «non trasmesso»,
   come già fanno gli altri allegati facoltativi.
+  - Verifica: [TrailApplicationAttachmentFieldsTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationAttachmentFieldsTest.php) › `tiene ogni fotografia nel suo posto, e dice quali mancano`, `mette le cinque fotografie in ordine, dopo i documenti`
 
 - <a id="r7"></a>**R7** — I cinque nomi nascono in un elenco solo, e ogni altro elenco del model lo
   distende invece di riscriverli — compreso quello degli allegati che all'approvazione non passano
   sul sentiero pubblicato.
+  - Verifica: [TrailApplication.php](../../../src/TrailRegistry/Models/TrailApplication.php) › `PHOTO_COLLECTIONS`
+  - Verifica: [TrailApplicationMediaTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationMediaTest.php) › `tiene fuori dal sentiero pubblicato ogni allegato dell istruttoria`
 
 ## Rischi
 
-**Dimenticare una delle cinque in `COLLECTIONS_NOT_COPIED_ON_APPROVAL` non si annulla.** Quella
-costante tiene fuori gli allegati dell'istruttoria dal sentiero pubblicato; una fotografia che vi
-finisse diventerebbe un URL scaricabile, e `Media::copy()` duplica il file sul disco, quindi la
-copia non si disfa scollegandola. Mitigazione: [R7](#r7) — l'elenco unico, che quella costante
-distende.
+Nessuno resta aperto alla chiusura. I tre che l'overview approvata elencava sono stati superati
+durante il lavoro:
 
-**Le chiavi della risposta di lettura cambiano.** Chi sul SUS leggesse il conteggio delle fotografie
-da `attachments.photos` non lo troverà più: la forma della risposta resta, le chiavi no.
+- **Dimenticare una fotografia in `COLLECTIONS_NOT_COPIED_ON_APPROVAL`**, l'unico irreversibile: la
+  costante distende `PHOTO_COLLECTIONS` invece di ripetere i nomi, e il test «tiene fuori dal
+  sentiero pubblicato ogni allegato dell istruttoria» fallisce se una collection registrata non è
+  nell'elenco. Non è più una convenzione da ricordare.
+- **Le chiavi della risposta di lettura cambiano**: è avvenuto, e la pagina delle API lo dice nel
+  paragrafo «La `collection` `photos` non esiste più», insieme al resto del contratto nuovo.
+- **La factory creerebbe un PDF per `photo_1`**: `complete()` ora mette un'immagine nelle collection
+  fotografiche e un PDF nelle altre.
 
-**La factory creerebbe un PDF per ogni fotografia obbligatoria.** `complete()` cicla su
-`requiredAttachments()` e crea `<collection>.pdf`: con `photo_1` fra gli obbligatori produce un
-`photo_1.pdf`. Oggi fa già così per `photos`, quindi non è una regressione, ma ogni test che da lì
-in poi tratta quel file come un'immagine troverebbe un PDF.
+Resta aperto un **follow-up** che questo lavoro non ha introdotto e non risolve: il file cancellato
+da una sostituzione non torna se la transazione fallisce. Sta in
+[notes.md](notes.md#il-file-vecchio-cancellato-non-torna-se-la-transazione-fallisce), con il
+percorso verificato.
 
 ## Out of scope
 
 **Una chiamata per cancellare un allegato**: non esiste per nessuno degli altri e non si introduce
 qui. Una fotografia sbagliata si sostituisce rimandandola.
 
-**Il divieto di caricare due fotografie identiche**: oggi è un effetto della difesa dai retry, non
+**Il divieto di caricare due fotografie identiche**: era un effetto della difesa dai retry, non
 una regola voluta, e con il file singolo cade. Ripristinarlo significherebbe rimettere alle
 fotografie un controllo che nessun altro allegato ha.
 
@@ -171,34 +182,32 @@ dato a sé.
 
 ## Moduli toccati
 
-Previsti, tutti in `wm-package`:
+Quelli toccati davvero, da `git diff --name-only` sul branch del ticket. Tutti in `wm-package`:
 
-- `src/TrailRegistry/Models/TrailApplication.php` — le costanti delle cinque collection e il loro
-  elenco unico, `SINGLE_FILE_COLLECTIONS`, `COLLECTIONS_NOT_COPIED_ON_APPROVAL`,
-  `registerMediaCollections()` con il commento da riscrivere, `requiredAttachments()`, e la
-  rimozione di `addPhoto()`
+- `src/TrailRegistry/Models/TrailApplication.php` — le cinque costanti e l'elenco
+  `PHOTO_COLLECTIONS`, `SINGLE_FILE_COLLECTIONS` e `COLLECTIONS_NOT_COPIED_ON_APPROVAL` che lo
+  distendono, `registerMediaCollections()` senza l'eccezione, `requiredAttachments()` con
+  `PHOTO_1_COLLECTION`, e `addPhoto()` rimosso
 - `src/Http/Controllers/Api/TrailRegistry/StoreAttachmentController.php` — via `MAX_PHOTOS`,
-  `storePhoto()` e l'esito `'limit'`; il docblock e l'annotazione che elencano le collection ammesse
-- `src/Http/Requests/TrailRegistry/StoreAttachmentRequest.php` — `collections()`, che passa da
-  cinque nomi a nove
-- `src/Http/Controllers/Api/TrailRegistry/ConfirmApplicationController.php` — il docblock che
-  Scramble pubblica (righe 40-41) elenca gli allegati che la conferma pretende, `photos` compreso
+  `storePhoto()` e l'esito `'limit'`; docblock, `BodyParameter`, `Response(422)` e tipi della
+  risposta aggiornati
+- `src/Http/Controllers/Api/TrailRegistry/ConfirmApplicationController.php` — il docblock degli
+  allegati che la conferma pretende
 - `src/Http/Controllers/Api/TrailRegistry/ShowApplicationController.php` — il docblock del campo
-  `attachments` (righe 143-145) elenca le collection e dice che le fotografie vanno da 0 a 5
-- `src/TrailRegistry/Nova/TrailApplication.php` — la mappa collection → etichetta, che perde
-  `PHOTOS_COLLECTION` e guadagna le cinque voci numerate
-- `resources/lang/en.json`, `it.json`, `fr.json`, `de.json`, `es.json` — via il messaggio del
-  limite, che è in tutte e cinque; dentro le etichette delle cinque fotografie, in tutte e cinque,
-  come già è `"Photographs"`
-- `src/TrailRegistry/Database/Factories/TrailApplicationFactory.php` — se il file creato per una
-  collection fotografica deve essere un'immagine
-- i test degli allegati — la sostituzione di una fotografia, la conferma che passa con la sola
-  prima, la conferma che la segnala mancante, il rifiuto del vecchio nome di collection, e i test
-  che oggi verificano il limite di cinque e la deduplicazione, che vanno tolti. I file:
-  `StoreAttachmentTest.php`, `TrailApplicationMediaTest.php`, `ConfirmCompilationTest.php`,
-  `ConfirmApplicationEndpointTest.php`, `ShowApplicationEndpointTest.php`,
-  `TrailApplicationAttachmentFieldsTest.php` e `ApplicationMediaPrivacyTest.php`, che chiama
-  `addPhoto()` alla riga 43
+  `attachments`
+- `src/Http/Requests/TrailRegistry/StoreAttachmentRequest.php` — `collections()`, nove nomi
+- `src/TrailRegistry/Nova/TrailApplication.php` — le cinque voci numerate al posto di «Photographs»
+- `src/TrailRegistry/Database/Factories/TrailApplicationFactory.php` — un'immagine nelle collection
+  fotografiche
+- `resources/lang/en.json`, `it.json`, `fr.json`, `de.json`, `es.json` — via `"Photographs"` e il
+  messaggio del limite, dentro `"Photograph :number"`
+- `tests/Feature/TrailRegistry/` — `StoreAttachmentTest.php`, `TrailApplicationMediaTest.php`,
+  `TrailApplicationAttachmentFieldsTest.php`, `ShowApplicationEndpointTest.php`,
+  `ConfirmApplicationEndpointTest.php`, `ConfirmCompilationTest.php`,
+  `PatchApplicationRequestTest.php`, `ApplicationMediaPrivacyTest.php`
 
-Il lavoro va sul branch del ticket, che nasce da `feature/sus-2026-seconda-revisione` e vi torna:
-quel branch andrà in `develop` quando la famiglia di ticket del tag sarà completa.
+Nello shard sono stati toccati `config/scramble.php` e
+`resources/views/vendor/scramble/docs.blade.php`: li documenta l'overview di forestas.
+
+Il lavoro sta sul branch `feature/oc-9063-le-cinque-fotografie-diventano-cinque-allegati-distinti`,
+nato da `feature/sus-2026-seconda-revisione`, dove torna con la PR.

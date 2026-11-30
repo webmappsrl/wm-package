@@ -1,5 +1,5 @@
 > Ticket: oc:9063
-> Stato: approvato il 2026-11-30
+> Stato: seguito, con 2 divergenze annotate in notes.md
 
 # Le cinque fotografie diventano cinque allegati distinti — piano (wm-package)
 
