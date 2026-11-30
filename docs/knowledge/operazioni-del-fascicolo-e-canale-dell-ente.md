@@ -106,6 +106,10 @@ Tre cose da sapere se si ridefinisce:
 - **La traccia viaggia nella creazione**, non nell'upload: la collection `original_geometry` è
   esclusa dalle collection che `StoreAttachmentRequest` accetta. Da lì si ricava anche il profilo
   altimetrico, e ricaricarla a parte lascerebbe i dati tecnici della vecchia.
+- **Le fotografie del campo 70 sono cinque collection distinte**, `photo_1` … `photo_5`, una
+  fotografia ciascuna: il limite di cinque non è una regola che qualcuno fa rispettare, sono i
+  posti che esistono. Alla conferma serve la sola `photo_1`; le altre quattro sono facoltative
+  come le autorizzazioni.
 - **Le unità del payload** sono quelle del dominio, non quelle di un modulo: lunghezza in chilometri,
   tempi in minuti interi (vedi [dati-dem-e-valori-manuali.md](dati-dem-e-valori-manuali.md)). Se il
   modulo dell'ente chiede altro (metri, `ORE:MINUTI`) la divergenza si dichiara nella documentazione
@@ -115,6 +119,12 @@ Tre cose da sapere se si ridefinisce:
 
 ## Perché così
 
+- **Cinque collection invece di una galleria** (oc:9063): con una collection sola le fotografie si
+  potevano solo aggiungere, e chi ne aveva caricata una venuta male non poteva cambiarla. Cinque
+  posti a file singolo fanno arrivare la sostituzione dal meccanismo dei media, senza scrivere
+  codice, e insieme tolgono la deduplicazione per contenuto, il conteggio del limite e l'errore
+  della sesta fotografia. In cambio i cinque nomi tornano in più punti del model, e per questo
+  esistono in una costante sola.
 - **Il package offre le operazioni, lo shard il canale** (oc:8968): le operazioni sul fascicolo non
   hanno niente di specifico di un ente, mentre prefisso, client, middleware e pagina di
   documentazione sì. Messe nello shard, le operazioni andrebbero riscritte per il secondo ente;
@@ -154,6 +164,18 @@ Tre cose da sapere se si ridefinisce:
 
 ## Come ci siamo arrivati
 
+- **La galleria `photos` con la deduplicazione per contenuto** (oc:8960, superata da oc:9063): una
+  collection sola, non a file singolo, che si difendeva dai reinvii confrontando lo sha256 del file
+  e contava il limite di cinque dopo la deduplicazione. Reggeva i retry di rete, ma rendeva
+  impossibile sostituire una fotografia: l'unica operazione era aggiungere.
+- **L'identificativo del singolo file e una chiamata per cancellarlo** (oc:9063, scartata): avrebbe
+  introdotto nel canale una `DELETE` che nessun altro allegato ha, e avrebbe esposto al SUS un
+  identificativo interno.
+- **Una collection sola con la posizione scritta in ogni file** (oc:9063, scartata): i cinque nomi
+  sarebbero rimasti solo nell'API. Scartata perché avrebbe richiesto di scrivere a mano tre cose
+  che con cinque collection non servono — cancellare il file che occupa quel posto prima di
+  scrivere il nuovo, contare i posti occupati per la lettura, validare che il numero stia fra 1 e
+  5 — e perché le posizioni dentro una collection vanno poi tenute stabili nel tempo.
 - **Lettura e conferma in una sola chiamata** (oc:8968, scartata): la conferma avrebbe
   restituito anche stato e dati tecnici, e lo sportello l'avrebbe richiamata per sapere a che punto
   era la domanda. Scartata perché la stessa chiamata trasmette la domanda, se completa, e la
