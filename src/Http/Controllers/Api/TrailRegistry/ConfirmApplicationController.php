@@ -38,8 +38,9 @@ class ConfirmApplicationController extends Controller
      * Si può fare solo se il fascicolo è completo: oltre ai campi del modulo e
      * alla traccia (campo 68 del format, già nella chiamata di creazione)
      * servono gli allegati `report` (campo 67), `trail_data_sheet` (campo 69),
-     * `photos` (campo 70, almeno una) e `maintenance_plan` (campo 72).
-     * `authorizations` (campo 71) è facoltativo. «Campo N del format» rinvia
+     * `photo_1` (campo 70, la prima fotografia) e `maintenance_plan` (campo 72).
+     * Sono facoltativi `authorizations` (campo 71) e le altre quattro
+     * fotografie, `photo_2` … `photo_5`. «Campo N del format» rinvia
      * alla colonna «N. campo» del foglio «Format istanza accatastamento V» (il
      * collegamento è nell'introduzione di questa documentazione).
      *

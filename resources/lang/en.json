@@ -664,13 +664,11 @@
     "The GeoJSON file is not valid JSON": "The GeoJSON file is not valid JSON",
     "The file contains no line with at least two points: a file with only points of interest, or a segment of a single point, does not describe a trail": "The file contains no line with at least two points: a file with only points of interest, or a segment of a single point, does not describe a trail",
     "The application has already been submitted and no longer accepts attachments": "The application has already been submitted and no longer accepts attachments",
-    "The application already has the maximum of :max different photos": "The application already has the maximum of :max different photos",
     "The application is incomplete and cannot be submitted: see the missing fields and attachments": "The application is incomplete and cannot be submitted: see the missing fields and attachments",
     "The application has already been decided and can no longer be submitted": "The application has already been decided and can no longer be submitted",
     "Attachments": "Attachments",
     "Report": "Report",
     "Trail data sheet": "Trail data sheet",
-    "Photographs": "Photographs",
     "Authorizations": "Authorizations",
     "Maintenance plan": "Maintenance plan",
     "Not provided": "Not provided",
@@ -727,5 +725,6 @@
     "The application has been cancelled and can no longer be submitted": "The application has been cancelled and can no longer be submitted",
     "The application cannot be submitted: see the missing fields and attachments and the invalid values": "The application cannot be submitted: see the missing fields and attachments and the invalid values",
     "External reference": "External reference",
-    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "The name and e-mail address of a `person` subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference."
+    "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "The name and e-mail address of a `person` subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.",
+    "Photograph :number": "Photograph :number"
 }

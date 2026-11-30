@@ -7,7 +7,6 @@ use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -15,7 +14,6 @@ use Spatie\MediaLibrary\MediaCollections\Filesystem;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Throwable;
 use Wm\WmPackage\Http\Requests\TrailRegistry\StoreAttachmentRequest;
-use Wm\WmPackage\Services\Models\UgcMediaHashService;
 use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
 
@@ -32,11 +30,6 @@ class StoreAttachmentController extends Controller
     use ResolvesConfiguredApplication;
 
     /**
-     * Fotografie distinte ammesse su una domanda (campo 70 del format).
-     */
-    public const MAX_PHOTOS = 5;
-
-    /**
      * Carica un allegato
      *
      * Aggiunge un allegato alla domanda creata con `POST /trail-applications`,
@@ -51,19 +44,19 @@ class StoreAttachmentController extends Controller
      * |---|---|---|
      * | `report` | 67 — *Relazione descrittiva* | obbligatoria |
      * | `trail_data_sheet` | 69 — *Tabella dati sentiero* | obbligatoria |
-     * | `photos` | 70 — *Documentazione fotografica* | obbligatoria, al massimo cinque fotografie distinte |
+     * | `photo_1` … `photo_5` | 70 — *Documentazione fotografica* | cinque posti distinti; `photo_1` obbligatoria, gli altri quattro facoltativi |
      * | `authorizations` | 71 — *Eventuali autorizzazioni* | facoltativa |
      * | `maintenance_plan` | 72 — *Piano Manutenzione* | obbligatoria |
      *
      * Il campo 68 (*Traccia GPS/cartografia digitale*) non è fra queste: la
      * traccia viaggia nella chiamata di creazione, e qui è rifiutata.
      *
-     * Le collection documentali tengono un file solo: rimandarlo lo
-     * sostituisce, quindi una chiamata ripetuta dopo un timeout è innocua. Le
-     * fotografie sono al massimo cinque e si contano dopo aver riconosciuto
-     * quelle già arrivate: rimandare la stessa immagine non ne aggiunge una
-     * seconda né conta contro il limite, e risponde `201` come la prima volta.
-     * Una sesta fotografia diversa è rifiutata.
+     * Ogni collection tiene un file solo, fotografie comprese: rimandare un
+     * allegato sulla stessa `collection` sostituisce il precedente, quindi una
+     * chiamata ripetuta dopo un timeout è innocua e una fotografia venuta male
+     * si corregge rimandandola — per cambiare la terza, `collection=photo_3`.
+     * Le fotografie non possono essere più di cinque perché i posti sono
+     * cinque.
      *
      * Si carica finché la domanda è in compilazione: dopo la conferma risponde
      * `409`.
@@ -85,11 +78,11 @@ class StoreAttachmentController extends Controller
      * questo endpoint non la accetta. Gli allegati che si caricano qui sono gli
      * altri, dal campo 67 al 72.
      */
-    #[BodyParameter('collection', description: 'Dove va l\'allegato: `report` (campo 67), `trail_data_sheet` (campo 69), `photos` (campo 70), `authorizations` (campo 71), `maintenance_plan` (campo 72). `original_geometry`, cioè la traccia (campo 68), non è ammessa.')]
+    #[BodyParameter('collection', description: 'Dove va l\'allegato: `report` (campo 67), `trail_data_sheet` (campo 69), `photo_1` … `photo_5` (campo 70, una fotografia per collection), `authorizations` (campo 71), `maintenance_plan` (campo 72). `original_geometry`, cioè la traccia (campo 68), non è ammessa.')]
     #[BodyParameter('file', description: 'Il documento. Un file per chiamata.')]
     #[Response(status: 404, description: 'Domanda non trovata: l\'identificatore non esiste, oppure la domanda non è nata da questo canale. I due casi ricevono la stessa risposta.')]
     #[Response(status: 409, description: 'La domanda è già stata trasmessa e non accetta più allegati.', type: 'array{error: string}')]
-    #[Response(status: 422, description: 'Richiesta non valida (collection non ammessa, file mancante) oppure fotografie distinte già al massimo.', type: 'array{error: string}|array{message: string, errors: array<string, string[]>}')]
+    #[Response(status: 422, description: 'Richiesta non valida: `collection` non ammessa oppure file mancante.', type: 'array{message: string, errors: array<string, string[]>}')]
     public function __invoke(StoreAttachmentRequest $request, TrailApplication $application): JsonResponse
     {
         // La domanda nata d'ufficio e' gia' stata respinta come inesistente
@@ -126,10 +119,6 @@ class StoreAttachmentController extends Controller
                     return $locked->status === TrailApplicationStatus::Cancelled ? 'cancelled' : 'closed';
                 }
 
-                if ($collection === TrailApplication::PHOTOS_COLLECTION) {
-                    return $this->storePhoto($application, $file, $stored);
-                }
-
                 // Collection a file singolo: un reinvio sostituisce, non affianca.
                 $stored = $application->addMedia($file->getRealPath())
                     ->preservingOriginal()
@@ -147,45 +136,8 @@ class StoreAttachmentController extends Controller
         return match ($outcome) {
             'cancelled' => $this->failure(__('The application has been cancelled and no longer accepts attachments'), 409),
             'closed' => $this->failure(__('The application has already been submitted and no longer accepts attachments'), 409),
-            'limit' => $this->failure(__('The application already has the maximum of :max different photos', ['max' => self::MAX_PHOTOS]), 422),
             default => $this->stored($application, $collection),
         };
-    }
-
-    /**
-     * Aggiunge una fotografia rispettando il limite, che si conta dopo la
-     * deduplicazione: una fotografia gia' presente non e' un'aggiunta, quindi
-     * il rinvio della quinta dopo un timeout passa (e' il caso per cui la
-     * deduplicazione esiste), mentre una sesta distinta no.
-     *
-     * Gira dentro la transazione che ha preso il lock sulla riga della
-     * domanda: senza, due chiamate in parallelo con la quarta e la quinta
-     * fotografia leggerebbero entrambe «ne ho quattro» e arriverebbero a sei.
-     *
-     * @return 'stored'|'limit'
-     */
-    protected function storePhoto(TrailApplication $application, UploadedFile $file, ?Media &$stored): string
-    {
-        // La relazione puo' essere gia' stata caricata prima del lock.
-        $application->unsetRelation('media');
-
-        $hashes = UgcMediaHashService::make();
-        $isKnown = $hashes->findByContent(
-            $application,
-            $hashes->hashOfFile($file->getRealPath()),
-            TrailApplication::PHOTOS_COLLECTION
-        ) !== null;
-
-        if (! $isKnown && $application->getMedia(TrailApplication::PHOTOS_COLLECTION)->count() >= self::MAX_PHOTOS) {
-            return 'limit';
-        }
-
-        // Se e' gia' presente, addPhoto() la restituisce senza aggiungere: in
-        // quel caso non c'e' niente da togliere in caso di errore.
-        $photo = $application->addPhoto($file);
-        $stored = $isKnown ? null : $photo;
-
-        return 'stored';
     }
 
     protected function stored(TrailApplication $application, string $collection): JsonResponse
@@ -203,14 +155,12 @@ class StoreAttachmentController extends Controller
             /**
              * La collection in cui l'allegato è stato registrato, la stessa indicata nella chiamata.
              *
-             * @var 'report'|'trail_data_sheet'|'photos'|'authorizations'|'maintenance_plan'
+             * @var 'report'|'trail_data_sheet'|'authorizations'|'maintenance_plan'|'photo_1'|'photo_2'|'photo_3'|'photo_4'|'photo_5'
              */
             'collection' => $collection,
             /**
-             * Quanti file ci sono ora nella collection. Per i documenti è sempre 1: un nuovo
-             * caricamento sostituisce il precedente. Per le fotografie va da 1 a 5, e una fotografia
-             * identica a una già caricata non viene contata due volte: se `count` non cresce, il file
-             * c'era già.
+             * Quanti file ci sono ora nella collection: è sempre 1, perché un nuovo caricamento
+             * sostituisce il precedente. Vale per i documenti come per le fotografie.
              *
              * @var int
              */

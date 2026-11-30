@@ -203,8 +203,8 @@ it('non maschera la mancanza della scala di difficolta: l eccezione risale', fun
     ]));
 })->throws(MissingDifficultyFamilyException::class);
 
-it('accetta le cinque collection ammesse e un file', function () {
-    expect(StoreAttachmentRequest::collections())->toHaveCount(5);
+it('accetta le nove collection ammesse e un file', function () {
+    expect(StoreAttachmentRequest::collections())->toHaveCount(9);
 
     foreach (StoreAttachmentRequest::collections() as $collection) {
         $validator = Validator::make(
@@ -222,7 +222,7 @@ it('rifiuta una collection non registrata o un file mancante', function () {
     $unknown = Validator::make(['collection' => 'altro', 'file' => UploadedFile::fake()->create('a.pdf', 1)], $rules);
     expect($unknown->errors()->keys())->toBe(['collection']);
 
-    $noFile = Validator::make(['collection' => TrailApplication::PHOTOS_COLLECTION], $rules);
+    $noFile = Validator::make(['collection' => TrailApplication::PHOTO_1_COLLECTION], $rules);
     expect($noFile->errors()->keys())->toBe(['file']);
 });
 

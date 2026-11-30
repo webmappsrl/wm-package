@@ -134,7 +134,11 @@ it('restituisce i dati dichiarati come sono stati registrati, senza la versione 
                 'trail_data_sheet' => 0,
                 'authorizations' => 0,
                 'maintenance_plan' => 0,
-                'photos' => 0,
+                'photo_1' => 0,
+                'photo_2' => 0,
+                'photo_3' => 0,
+                'photo_4' => 0,
+                'photo_5' => 0,
             ],
             'status' => 'under_review',
             'dem_data' => null,
@@ -148,13 +152,17 @@ it('restituisce i dati dichiarati come sono stati registrati, senza la versione 
 it('conta gli allegati caricati per collection, con zero dove mancano', function () {
     $application = TrailApplication::factory()->create();
     $application->addMedia(UploadedFile::fake()->create('relazione.pdf', 10, 'application/pdf'))->toMediaCollection('report');
-    $application->addPhoto(UploadedFile::fake()->image('uno.jpg'));
-    $application->addPhoto(UploadedFile::fake()->image('due.jpg', 20, 20));
+    $application->addMedia(UploadedFile::fake()->image('uno.jpg'))->toMediaCollection('photo_1');
+    $application->addMedia(UploadedFile::fake()->image('due.jpg', 20, 20))->toMediaCollection('photo_2');
 
     showApplication($application)
         ->assertOk()
         ->assertJsonPath('attachments.report', 1)
-        ->assertJsonPath('attachments.photos', 2)
+        ->assertJsonPath('attachments.photo_1', 1)
+        ->assertJsonPath('attachments.photo_2', 1)
+        ->assertJsonPath('attachments.photo_3', 0)
+        ->assertJsonPath('attachments.photo_4', 0)
+        ->assertJsonPath('attachments.photo_5', 0)
         ->assertJsonPath('attachments.trail_data_sheet', 0)
         ->assertJsonPath('attachments.maintenance_plan', 0)
         ->assertJsonPath('attachments.authorizations', 0);

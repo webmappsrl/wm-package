@@ -141,8 +141,9 @@ class ShowApplicationController extends Controller
             'submitted_data' => $this->submittedData($application),
             /**
              * Quanti file ci sono in ciascuna `collection` della chiamata di caricamento degli
-             * allegati: `report`, `trail_data_sheet`, `authorizations`, `maintenance_plan`, `photos`.
-             * `0` vuol dire che l'allegato manca. Le fotografie vanno da 0 a 5, gli altri da 0 a 1.
+             * allegati: `report`, `trail_data_sheet`, `authorizations`, `maintenance_plan` e le
+             * cinque fotografie `photo_1` … `photo_5`. Ogni valore è `0` o `1`, perché ogni
+             * collection tiene un file solo: `0` vuol dire che quell'allegato manca.
              *
              * @var array<string, int>
              */
