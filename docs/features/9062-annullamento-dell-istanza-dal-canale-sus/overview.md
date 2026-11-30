@@ -1,5 +1,5 @@
 > Ticket: oc:9062
-> Stato: approvata il 2026-11-30
+> Stato: chiusa il 2026-11-30 · approvata il 2026-11-30
 
 # Annullamento dell'istanza dal canale SUS: la domanda si chiude e il numero torna libero
 
@@ -14,8 +14,8 @@ traccia di quello che è successo.
 Si chiude **solo una domanda in compilazione**. Dopo la conferma l'istanza è nello spazio di
 Forestas, e da lì la decidono l'approvazione o il rigetto, che esistono già.
 
-Insieme all'operazione cambia una cosa che oggi funziona: la motivazione del rigetto,
-`rejection_reason`, diventa `closure_reason` e serve entrambi gli esiti. Una domanda chiusa ha un
+Insieme all'operazione è cambiata una cosa che già funzionava: la motivazione del rigetto,
+`rejection_reason`, è diventata `closure_reason` e serve entrambi gli esiti. Una domanda chiusa ha un
 motivo, e chi l'ha deciso lo dice già lo stato — `rejected` è Forestas, `cancelled` è il SUS —
 quindi due colonne che non possono mai essere piene insieme sono una colonna sola con un nome
 sbagliato.
@@ -109,55 +109,61 @@ che la risposta porta non si può seguire.
   domanda passa a uno stato terminale e non accetta più modifiche, allegati né la conferma.
   *Fonte:* Moreno Santucci, call del 23/11/2026 — «manca un endpoint lato catasto per annullare la
   domanda»; Alessio Piccioli, 19/11/2026 — «faremo un endpoint che chiama l'annullamento».
+  - Verifica: [CancelApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/CancelApplicationEndpointTest.php) › `annulla una domanda in compilazione e dice com e andata`
 
 - <a id="r2"></a>**R2** — Il numero del registro che quella domanda aveva prenotato torna
   disponibile per il suo settore, e resta traccia di quando è stato liberato e perché.
   *Fonte:* Alessio Piccioli, 19/11/2026 — «l'annullamento eventuale della domanda libera la
   prenotazione del numero di sentiero».
+  - Verifica: [TrailApplicationCancellationTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationCancellationTest.php) › `annulla una domanda in compilazione e libera il suo numero`
 
 - <a id="r3"></a>**R3** — Si chiude solo dalla compilazione: su una domanda già trasmessa,
   approvata o respinta la chiamata è rifiutata senza scrivere nulla, e il controllo regge a
   chiamate ravvicinate sulla stessa domanda.
+  - Verifica: [TrailApplicationCancellationTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationCancellationTest.php) › `non annulla una domanda che non e in compilazione`, `fa vincere una sola di due chiusure ravvicinate`
 
 - <a id="r4"></a>**R4** — Una seconda chiamata sulla stessa domanda non è un errore: chi ritenta
   dopo un timeout ottiene la stessa risposta della prima volta, con un campo che distingue i due
   casi.
+  - Verifica: [CancelApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/CancelApplicationEndpointTest.php) › `alla seconda chiamata risponde 200 e dice che era gia annullata`
 
 - <a id="r5"></a>**R5** — Una domanda che non è nata dal canale risponde come se non esistesse,
   indistinguibile da un identificatore sconosciuto.
+  - Verifica: [CancelApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/CancelApplicationEndpointTest.php) › `risponde allo stesso modo su una domanda d ufficio e su un identificatore inesistente`
 
 - <a id="r6"></a>**R6** — Chi rilegge la domanda ne vede lo stato nuovo; l'operatore Forestas lo
   vede in Nova insieme alla motivazione della chiusura, e su quella domanda non gli sono offerte né
   l'approvazione né il rigetto.
+  - Verifica: [TrailRegistryNovaResourcesTest.php](../../../tests/Feature/TrailRegistry/TrailRegistryNovaResourcesTest.php) › `mostra la motivazione anche sulle istanze annullate dal canale`
+  - Verifica: [TrailRegistryNovaResourcesTest.php](../../../tests/Feature/TrailRegistry/TrailRegistryNovaResourcesTest.php) › `non offre approvazione e respingimento su un istanza annullata`
+  - Verifica: [ShowApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/ShowApplicationEndpointTest.php) › `restituisce lo stato annullato con la sua motivazione`
 
 - <a id="r7"></a>**R7** — La motivazione della chiusura è **una sola**, con lo stesso nome nel
   database e in lettura, e serve sia il rigetto deciso da Forestas sia l'annullamento deciso dal
   SUS. Chi ha deciso lo dice lo stato, non il nome del campo. Resta obbligatoria sul rigetto, dove
   lo è oggi, ed è facoltativa sull'annullamento: una chiusura senza motivazione è valida.
+  - Verifica: [TrailApplication.php](../../../src/TrailRegistry/Models/TrailApplication.php) › `closure_reason`
+  - Verifica: [TrailApplicationCancellationTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationCancellationTest.php) › `accetta un annullamento senza motivazione`
 
 - <a id="r8"></a>**R8** — Le chiamate che una domanda annullata rifiuta — modifica, allegati,
   conferma — dicono che la domanda è stata annullata, e non che è stata trasmessa o decisa.
+  - Verifica: [CancelApplicationEndpointTest.php](../../../tests/Feature/TrailRegistry/CancelApplicationEndpointTest.php) › `dice che la domanda e annullata, non che e stata trasmessa, quando rifiuta una modifica`, `dice che la domanda e annullata quando rifiuta un allegato`, `dice che la domanda e annullata quando rifiuta la conferma`
 
 - <a id="r9"></a>**R9** — Una creazione con il riferimento di una domanda annullata continua a non
   aprirne una seconda, ma la risposta dice che la domanda trovata è annullata, così chi chiama
   capisce perché non può riprendere da lì.
+  - Verifica: [StoreApplicationTest.php](../../../tests/Feature/TrailRegistry/StoreApplicationTest.php) › `dice che la domanda trovata e annullata, quando lo e`
 
 ## Rischi
 
-**Lo stub non tocca i database che la tabella ce l'hanno già, e questo è il rischio principale.**
-Lo stub comincia con `if (Schema::hasTable('trail_applications')) { return; }`, e forestas ha una
-copia pubblicata identica: modificarlo e lanciare `migrate` non cambia niente su locale,
-dev.forestas e UAT. Verificato sul database locale il 30/11/2026: la colonna è ancora
-`rejection_reason` e il `CHECK` ammette quattro valori. È già successo nello stesso punto, con
-questa stessa colonna — `docs/knowledge/gate-pubblicazione-migrazioni.md` dello shard lo scrive
-(oc:8567) — e il gate `publish-missing-migrations` non lo intercetta, perché in CI il database
-parte vuoto. Stavolta però non si aggiunge una colonna, si rinomina: su un database non allineato
-l'annullamento è rifiutato dal `CHECK` a ogni chiamata e ogni scrittura della motivazione fallisce,
-quindi smette di funzionare anche il rigetto, che oggi funziona. In lettura non si rompe niente,
-perché Eloquent su un attributo assente restituisce `null`.
-
-Mitigazione: l'allineamento si fa **a mano**, come la procedura già stabilita, e lo statement è
-questo:
+**Lo stub non tocca i database che la tabella ce l'hanno già: resta aperto su dev.forestas e UAT.**
+In locale è stato risolto eseguendo l'`ALTER`; là no, e il gate `publish-missing-migrations` non
+lo segnalerà, perché dopo questo lavoro il file pubblicato è di nuovo identico allo stub e il gate
+confronta i file, non le colonne. Su un database non allineato l'annullamento è rifiutato dal
+`CHECK` a ogni chiamata e ogni scrittura della motivazione fallisce, quindi smette di funzionare
+anche il rigetto. Lo statement da eseguire sta nella sezione «Migration» di
+[docs/resources/TrailRegistry.md](../../resources/TrailRegistry.md), che è dove lo cerca chi
+aggiorna uno shard; il follow-up è nelle note.
 
 ```sql
 ALTER TABLE trail_applications RENAME COLUMN rejection_reason TO closure_reason;
@@ -166,37 +172,30 @@ ALTER TABLE trail_applications ADD CONSTRAINT trail_applications_status_check
   CHECK (status IN ('under_compilation','under_review','rejected','approved','cancelled'));
 ```
 
-Va eseguito su ogni database che ha già la tabella. I test non lo coprono e non possono: girano su
-un database migrato da zero, dove lo stub gira per intero.
+Durante il lavoro si è scoperto che la cosa è più larga di come era stata scritta: anche la copia
+pubblicata della migration nello shard e il database di test andavano allineati. Il racconto è
+nelle note dello shard.
 
-**Il vincolo SQL è il punto in cui ci si accorge tardi.** Se l'enum cresce e il `CHECK` no, lo
-stato nuovo passa la validazione PHP e viene rifiutato dal database: un errore che compare solo
-alla prima chiamata vera, non nei test che non toccano quella colonna. Nessun automatismo lo vede —
-il gate legge le colonne dichiarate negli stub, non i `DB::statement` che aggiungono i constraint.
-
-**La rinomina della motivazione tocca codice che oggi funziona.** Settantatré occorrenze, fra cui
-cinque file di lingua e una chiave esposta nell'API. Il rischio non è tecnico ma di copertura: una
-occorrenza dimenticata in un file di lingua non rompe niente e si vede solo a schermo, mesi dopo.
-Mitigazione: la rinomina si fa in un passo solo e si verifica che `rejection_reason` non compaia
-più in nessun file del package fuori dalle cartelle `docs/features/` dei lavori passati.
-
-**La rinomina ricade su ogni shard che monti il dominio.** `trail_registry` è un dominio opzionale
-del package: qualunque altro shard che lo accendesse erediterebbe lo stesso disallineamento fra
-stub e database al primo bump, e lo stesso `ALTER` da eseguire a mano.
+**La rinomina ricade su ogni shard che monti il dominio.** `trail_registry` è un dominio opzionale:
+qualunque altro shard che lo accendesse erediterebbe lo stesso disallineamento fra stub e database
+al primo bump, e lo stesso `ALTER` da eseguire a mano.
 
 **Il danno di un annullamento per sbaglio non è il numero, è il riferimento.** Il numero liberato
 non ha fatto male a nessuno: `ShowApplicationController::approvedCode()` restituisce `null` finché
 la domanda non è approvata, quindi il richiedente quel numero non l'ha mai ricevuto. Quello che
-resta bloccato è il `reference`, che è `unique` nello stub: la domanda non si riapre (stato
-terminale) e non si può ricreare con lo stesso riferimento. Una chiusura sbagliata si recupera solo
-a mano sul database. È la combinazione di due scelte prese entrambe qui, ed è la ragione per cui lo
-stato di partenza si controlla sotto lock e non prima.
+resta bloccato è il `reference`, che è `unique`: la domanda non si riapre e non si può ricreare con
+lo stesso riferimento. Una chiusura sbagliata si recupera solo a mano sul database.
 
-**Il riuso del riferimento resta una domanda aperta verso Engineering.** La scelta presa — il
-riferimento resta legato alla domanda annullata — vale se il SUS, ripresentando una pratica
-ritirata, genera un riferimento nuovo. Non è stato verificato, ed è un fatto del loro sistema: se
-riusassero lo stesso riferimento resterebbero bloccati, e non esiste un rimedio applicativo, perché
-il vincolo è nel database. Va chiesto prima del go-live.
+**Il riuso del riferimento resta una domanda aperta verso Engineering**, e va chiesta prima del
+go-live: la scelta presa vale se il SUS, ripresentando una pratica ritirata, genera un riferimento
+nuovo. Non è verificato, non esiste un rimedio applicativo perché il vincolo è nel database, e il
+follow-up è nelle note.
+
+Il rischio sul vincolo SQL che «ci si accorge tardi» non è più aperto: il `CHECK` è allargato e un
+test rilegge la riga dal database dopo la chiusura
+([TrailApplicationCancelledStatusTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationCancelledStatusTest.php)).
+Quello sulla copertura della rinomina nemmeno: `rejection_reason` non compare più in nessun file
+del package fuori dalle cartelle `docs/features/` dei lavori passati.
 
 ## Out of scope
 
@@ -218,27 +217,22 @@ sul catasto piuttosto che eliminarlo») e lì è rimasta.
 
 ## Moduli toccati
 
-Previsti:
+Toccati davvero, da `git diff --name-only` sul branch del ticket:
 
-- `src/TrailRegistry/Enums/TrailApplicationStatus.php` — il caso nuovo e la sua `label()`
-- `database/migrations/trail_registry/zz_2026_09_09_000001_create_trail_applications_table.php.stub`
-  — il vincolo `trail_applications_status_check` e la rinomina della colonna della motivazione
-- `src/TrailRegistry/TrailRegistryService.php` — il metodo di annullamento, sul modello di
-  `reject()` e `confirmCompilation()`, con la propria motivazione di rilascio
-- `src/Http/Controllers/Api/TrailRegistry/` — il controller nuovo del canale, con gli attributi
-  Scramble e l'esempio `curl`; i testi delle guardie in `PatchApplicationController` e
-  `StoreAttachmentController`; la risposta del riferimento già usato in `StoreApplicationController`;
-  lo stato nuovo e la chiave rinominata in `ShowApplicationController`
-- `src/Http/Requests/TrailRegistry/` — la Request della chiamata nuova, che riusa
-  `Concerns/AuthorizesApiChannelApplication`
+- `src/TrailRegistry/Enums/TrailApplicationStatus.php` — il caso `Cancelled` e la sua `label()`
+- `src/TrailRegistry/TrailRegistryService.php` — `cancel()`, e `reject()` che scrive su `closure_reason`
 - `src/TrailRegistry/Models/TrailApplication.php` — `$fillable` e il docblock delle proprietà
-- `src/TrailRegistry/Nova/TrailApplication.php` e `Nova/Actions/RejectTrailApplication.php` — il
-  campo rinominato e lo stato nuovo
-- `resources/lang/{it,en,fr,de,es}.json` — l'etichetta della motivazione e i messaggi nuovi
-- `database/factories/` — `TrailApplicationFactory`
-- `tests/Feature/TrailRegistry/` — i test della chiusura, della ripetizione, dei rifiuti e della
-  rinomina
-- `docs/resources/TrailRegistry.md` — lo stato nuovo e la motivazione unica
+- `src/TrailRegistry/Database/Factories/TrailApplicationFactory.php` — lo state `cancelled()`
+- `src/TrailRegistry/Nova/TrailApplication.php`, `src/TrailRegistry/Nova/Actions/RejectTrailApplication.php`
+- `src/Http/Controllers/Api/TrailRegistry/CancelApplicationController.php` (nuovo) e i cinque esistenti: `Confirm`, `Patch`, `Show`, `Store`, `StoreAttachment`
+- `src/Http/Requests/TrailRegistry/CancelApplicationRequest.php` (nuovo)
+- `database/migrations/trail_registry/zz_2026_09_09_000001_create_trail_applications_table.php.stub`
+- `resources/lang/{it,en,fr,de,es}.json` — l'etichetta rinominata, lo stato nuovo e cinque messaggi
+- `docs/resources/TrailRegistry.md`
+- `tests/Feature/TrailRegistry/` — tre file nuovi (`CancelApplicationEndpointTest`, `TrailApplicationCancellationTest`, `TrailApplicationCancelledStatusTest`) e sei aggiornati; `tests/Unit/TrailRegistry/TrailRegistryEnumsTest.php`
 
-Il lavoro va su un branch del ticket aperto da `feature/sus-2026-seconda-revisione`, con la PR
-verso quel branch e non verso `develop`.
+Non è stata toccata nessuna Action Nova nuova, perché non serviva: `$onlyUnderReview` già esclude
+una domanda annullata dall'approvazione e dal rigetto.
+
+Il lavoro sta sul branch `feature/oc-9062-annullamento-dell-istanza-dal-canale-sus`, aperto da
+`feature/sus-2026-seconda-revisione`, con la PR verso quel branch e non verso `develop`.

@@ -1,5 +1,5 @@
 > Ticket: oc:9062
-> Stato: approvato il 2026-11-30
+> Stato: seguito, con 2 divergenze annotate in notes.md
 
 # Annullamento dell'istanza dal canale SUS — piano del package
 
