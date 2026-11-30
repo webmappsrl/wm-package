@@ -124,6 +124,7 @@ questo file, perché vanno lette sempre.
 | Operazioni del fascicolo e canale dell'ente | il package offre aprire, allegare, chiudere e leggere una domanda e lo shard monta il canale (rotte, client, middleware); perché lo schema dei campi è ridefinibile e perché il nome dello sportello non compare mai | [docs/knowledge/operazioni-del-fascicolo-e-canale-dell-ente.md](docs/knowledge/operazioni-del-fascicolo-e-canale-dell-ente.md) |
 | Accendere una famiglia di tassonomia | come si accende sulle app senza staccare le altre: la regola dei `$ids` di `syncTaxonomiesForModel()` e i due errori opposti, uno dei quali stacca dodici famiglie | [docs/knowledge/installare-una-famiglia-di-tassonomia.md](docs/knowledge/installare-una-famiglia-di-tassonomia.md) |
 | Data di non accessibilità su EcTrack | quando `EcTrack` scrive `not_accessible_updated_at`, `static::saving` per le sottoclassi, i percorsi che non la scrivono (saveQuietly, GeoHub, upload Excel di default) | [docs/knowledge/8981-data-di-non-accessibilita-su-ectrack.md](docs/knowledge/8981-data-di-non-accessibilita-su-ectrack.md) |
+| Catene di job delle EcTrack | cosa accodano le catene di creazione, aggiornamento, DEM e inversione, la pubblicazione di ripiego quando un job fallisce, perché l'elevation chart è fuori dal flusso | [docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md](docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md) |
 
 ## Procedure
 

@@ -726,5 +726,11 @@
     "The application cannot be submitted: see the missing fields and attachments and the invalid values": "The application cannot be submitted: see the missing fields and attachments and the invalid values",
     "External reference": "External reference",
     "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "The name and e-mail address of a `person` subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.",
-    "Photograph :number": "Photograph :number"
+    "Photograph :number": "Photograph :number",
+    "User position (last 30 minutes)": "User position (last 30 minutes)",
+    "user on the map": "user on the map",
+    "users on the map": "users on the map",
+    "in the last 30 minutes": "in the last 30 minutes",
+    "Updated at :time": "updated at :time",
+    "All routes": "All routes"
 }

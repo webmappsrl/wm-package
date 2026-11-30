@@ -159,5 +159,11 @@
     "The application cannot be submitted: see the missing fields and attachments and the invalid values": "Der Antrag kann nicht übermittelt werden: siehe die fehlenden Felder und Anlagen sowie die unzulässigen Werte",
     "External reference": "Externes Aktenzeichen",
     "The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.": "Name und E-Mail-Adresse eines Subjekts vom Typ `person` werden nicht an das Catasto übermittelt: Lassen Sie das Feld weg und rufen Sie die Daten mit der Vorgangsreferenz aus dem SUS ab.",
-    "Photograph :number": "Fotografie :number"
+    "Photograph :number": "Fotografie :number",
+    "User position (last 30 minutes)": "Benutzerposition (letzte 30 Minuten)",
+    "user on the map": "Nutzer auf der Karte",
+    "users on the map": "Nutzer auf der Karte",
+    "in the last 30 minutes": "in den letzten 30 Minuten",
+    "Updated at :time": "aktualisiert um :time",
+    "All routes": "Alle Routen"
 }
