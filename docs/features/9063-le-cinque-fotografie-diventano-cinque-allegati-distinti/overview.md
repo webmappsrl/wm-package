@@ -201,6 +201,9 @@ Quelli toccati davvero, da `git diff --name-only` sul branch del ticket. Tutti i
   fotografiche
 - `resources/lang/en.json`, `it.json`, `fr.json`, `de.json`, `es.json` — via `"Photographs"` e il
   messaggio del limite, dentro `"Photograph :number"`
+- `docs/knowledge/operazioni-del-fascicolo-e-canale-dell-ente.md` — la pagina del canale: le
+  cinque collection in «Come funziona oggi», il motivo della forma in «Perché così», la galleria
+  superata e le due alternative scartate in «Come ci siamo arrivati»
 - `tests/Feature/TrailRegistry/` — `StoreAttachmentTest.php`, `TrailApplicationMediaTest.php`,
   `TrailApplicationAttachmentFieldsTest.php`, `ShowApplicationEndpointTest.php`,
   `ConfirmApplicationEndpointTest.php`, `ConfirmCompilationTest.php`,
