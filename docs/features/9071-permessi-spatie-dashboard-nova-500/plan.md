@@ -1,5 +1,5 @@
 > Ticket: oc:9071
-> Stato: approvato il 2026-11-30
+> Stato: seguito senza divergenze (Task 4, il puntatore in forestas, dopo il merge di questa PR)
 
 # Piano — checkPermissionTo() in RolePolicy e PermissionPolicy
 
