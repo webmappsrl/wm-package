@@ -566,6 +566,26 @@ it('la seconda create con lo stesso riferimento da errore', function () {
         ->and(TrailApplication::find($first)->codes()->count())->toBe(1);
 });
 
+it('dice che la domanda trovata e annullata, quando lo e', function () {
+    // Il consiglio che la risposta porta — riprendi da quella domanda — su una
+    // domanda annullata non si puo' seguire: va detto (oc:9062).
+    fakeDemResponding();
+    config(['wm-package.features.trail_registry.api.require_reference' => true]);
+
+    $reference = 'FORES_02/2026/000123';
+    $first = storeApplication(['reference' => $reference])->assertCreated()->json('id');
+    app(TrailRegistryService::class)->cancel(TrailApplication::find($first));
+
+    $onCancelled = storeApplication(['reference' => $reference])->assertUnprocessable();
+
+    $otherReference = 'FORES_02/2026/000124';
+    storeApplication(['reference' => $otherReference])->assertCreated();
+    $onOpen = storeApplication(['reference' => $otherReference])->assertUnprocessable();
+
+    expect($onCancelled->json('id'))->toBe($first)
+        ->and($onCancelled->json('error'))->not->toBe($onOpen->json('error'));
+});
+
 it('la seconda create da errore anche con un tracciato diverso', function () {
     fakeDemResponding();
     config(['wm-package.features.trail_registry.api.require_reference' => true]);

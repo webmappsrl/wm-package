@@ -162,13 +162,18 @@ class TrailApplication extends AbstractGeometryResource
         $fields[] = Text::make(__('External reference'), 'reference')
             ->onlyOnDetail();
 
-        // Solo sulle respinte, e in sola lettura: la scrive l'azione «Respingi»
-        // e un'istanza respinta non si modifica (oc:8567). Non in
+        // Solo sulle istanze chiuse, e in sola lettura: la scrive l'azione
+        // «Respingi» o il canale che annulla, e un'istanza chiusa non si
+        // modifica (oc:8567, oc:9062). Su un'annullata e' l'unico posto in cui
+        // l'operatore legge perche' lo sportello l'ha chiusa. Non in
         // summaryFields(), che alimenta anche l'index.
-        $fields[] = Textarea::make(__('Rejection reason'), 'rejection_reason')
+        $fields[] = Textarea::make(__('Closure reason'), 'closure_reason')
             ->onlyOnDetail()
             ->alwaysShow()
-            ->canSee(fn () => $this->resource->status === TrailApplicationStatus::Rejected);
+            ->canSee(fn () => in_array($this->resource->status, [
+                TrailApplicationStatus::Rejected,
+                TrailApplicationStatus::Cancelled,
+            ], true));
 
         // Il DEM manca se il job alla creazione e' fallito o se la geometria
         // e' senza quote: lo si rilancia qui, e solo dove serve (oc:8571, oc:8660).

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Nova\Fields\ActionFields;
 use Laravel\Nova\Nova;
 use Laravel\Nova\NovaCoreServiceProvider;
@@ -177,7 +178,7 @@ it('ne approva ne respinge un istanza in compilazione', function () {
         collect([$application])
     );
     (new RejectTrailApplication)->handle(
-        new ActionFields(collect(['rejection_reason' => 'motivo']), collect()),
+        new ActionFields(collect(['closure_reason' => 'motivo']), collect()),
         collect([$application])
     );
 
@@ -194,7 +195,7 @@ it('ne approva ne respinge un istanza in compilazione', function () {
  */
 function creaActionEvents(): void
 {
-    if (\Illuminate\Support\Facades\Schema::hasTable('action_events')) {
+    if (Schema::hasTable('action_events')) {
         return;
     }
 

@@ -216,7 +216,13 @@ class PatchApplicationController extends Controller
                 }
 
                 if ($locked->status !== TrailApplicationStatus::UnderCompilation) {
-                    return ['closed', false];
+                    // Due esiti distinti, perche' «trasmessa» e' falso su una
+                    // domanda annullata, che trasmessa non e' mai stata
+                    // (oc:9062).
+                    return [
+                        $locked->status === TrailApplicationStatus::Cancelled ? 'cancelled' : 'closed',
+                        false,
+                    ];
                 }
 
                 $computed = false;
@@ -254,6 +260,10 @@ class PatchApplicationController extends Controller
             $this->discardStoredFile($stored);
 
             throw $e;
+        }
+
+        if ($outcome === 'cancelled') {
+            return $this->failure(__('The application has been cancelled and no longer accepts changes'), 409);
         }
 
         if ($outcome === 'closed') {

@@ -88,7 +88,7 @@ function applicationWithCode(TrailApplicationStatus $status, TrailCodeStatus $co
     $code->newQuery()->whereKey($code->getKey())->update(['status' => $codeStatus->value]);
     $application->newQuery()->whereKey($application->getKey())->update([
         'status' => $status->value,
-        'rejection_reason' => $rejectionReason,
+        'closure_reason' => $rejectionReason,
     ]);
 
     return $application->refresh();
@@ -102,8 +102,8 @@ it('legge una domanda in compilazione senza numero e senza motivo', function () 
         ->assertJsonPath('id', $application->getKey())
         ->assertJsonPath('status', 'under_compilation')
         ->assertJsonPath('code', null)
-        ->assertJsonPath('rejection_reason', null)
-        ->assertJsonStructure(['id', 'submitted_data', 'attachments', 'status', 'dem_data', 'dem_status', 'code', 'approved_data', 'rejection_reason']);
+        ->assertJsonPath('closure_reason', null)
+        ->assertJsonStructure(['id', 'submitted_data', 'attachments', 'status', 'dem_data', 'dem_status', 'code', 'approved_data', 'closure_reason']);
 });
 
 it('restituisce i dati dichiarati come sono stati registrati, senza la versione dello schema', function () {
@@ -141,7 +141,7 @@ it('restituisce i dati dichiarati come sono stati registrati, senza la versione 
             'dem_status' => 'computed',
             'code' => null,
             'approved_data' => null,
-            'rejection_reason' => null,
+            'closure_reason' => null,
         ]);
 });
 
@@ -194,7 +194,7 @@ it('mostra il numero del sentiero a domanda approvata', function () {
         ->assertOk()
         ->assertJsonPath('status', 'approved')
         ->assertJsonPath('code', 'ZNUB500')
-        ->assertJsonPath('rejection_reason', null);
+        ->assertJsonPath('closure_reason', null);
 });
 
 it('mostra il motivo a domanda respinta, e nessun numero', function () {
@@ -203,7 +203,7 @@ it('mostra il motivo a domanda respinta, e nessun numero', function () {
     showApplication($application)
         ->assertOk()
         ->assertJsonPath('status', 'rejected')
-        ->assertJsonPath('rejection_reason', 'Tracciato sovrapposto al sentiero 105')
+        ->assertJsonPath('closure_reason', 'Tracciato sovrapposto al sentiero 105')
         ->assertJsonPath('code', null);
 });
 
@@ -212,7 +212,7 @@ it('non mostra un motivo rimasto scritto su una domanda che non e respinta', fun
     // istruttoria con il campo ancora valorizzato, non e' un esito.
     $application = applicationWithCode(TrailApplicationStatus::UnderReview, TrailCodeStatus::Reserved, 'Motivo di un esito precedente');
 
-    showApplication($application)->assertOk()->assertJsonPath('rejection_reason', null);
+    showApplication($application)->assertOk()->assertJsonPath('closure_reason', null);
 });
 
 // `dem_status` segue `needsDem()`, il criterio che decide se il calcolo viene
@@ -475,3 +475,23 @@ it('non restituisce la decisione se lo stato non e approvato, anche con le chiav
     'under_review' => TrailApplicationStatus::UnderReview,
     'rejected' => TrailApplicationStatus::Rejected,
 ]);
+
+it('restituisce lo stato annullato con la sua motivazione', function () {
+    $application = TrailApplication::factory()->cancelled()->create([
+        'closure_reason' => 'Ritirata dal richiedente',
+    ]);
+
+    showApplication($application)
+        ->assertOk()
+        ->assertJsonPath('status', 'cancelled')
+        ->assertJsonPath('closure_reason', 'Ritirata dal richiedente');
+});
+
+it('restituisce una domanda annullata senza motivazione con closure_reason nullo', function () {
+    $application = TrailApplication::factory()->cancelled()->create();
+
+    showApplication($application)
+        ->assertOk()
+        ->assertJsonPath('status', 'cancelled')
+        ->assertJsonPath('closure_reason', null);
+});

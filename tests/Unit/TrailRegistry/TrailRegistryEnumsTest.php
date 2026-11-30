@@ -13,9 +13,9 @@ it('considera attivi solo riservato e assegnato', function () {
         ->toBe([TrailCodeStatus::Reserved, TrailCodeStatus::Assigned]);
 });
 
-it('espone i quattro stati dell istruttoria', function () {
+it('espone i cinque stati dell istruttoria', function () {
     expect(array_map(fn ($c) => $c->value, TrailApplicationStatus::cases()))
-        ->toBe(['under_compilation', 'under_review', 'rejected', 'approved']);
+        ->toBe(['under_compilation', 'under_review', 'rejected', 'approved', 'cancelled']);
 });
 
 it('traduce ogni stato per l operatore', function () {

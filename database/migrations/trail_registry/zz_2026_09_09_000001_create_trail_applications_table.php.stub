@@ -58,11 +58,14 @@ return new class extends Migration
             // caso per caso.
             $table->jsonb('api_data')->nullable();
 
-            // Perche' l'istanza e' stata respinta: lo scrive l'operatore
-            // nell'azione «Respingi» e, con l'integrazione SUS, e' il testo
-            // che torna al richiedente. Null finche' l'istanza non e'
-            // respinta (oc:8567).
-            $table->text('rejection_reason')->nullable();
+            // Perche' l'istanza si e' chiusa, qualunque delle due chiusure
+            // sia stata: il respingimento deciso da Forestas, che lo scrive
+            // nell'azione «Respingi» e torna al richiedente, o l'annullamento
+            // deciso dal canale. Una colonna sola perche' i due casi non
+            // possono coesistere, e chi ha deciso lo dice gia' `status`
+            // (oc:8567, oc:9062). Null finche' l'istanza e' aperta, e anche
+            // dopo un annullamento senza motivazione, che e' ammesso.
+            $table->text('closure_reason')->nullable();
 
             // geography, non geometry: stesso tipo di ec_tracks.geometry
             // (create_ec_tracks_table.php.stub) e taxonomy_wheres.geometry.
@@ -89,7 +92,7 @@ return new class extends Migration
         DB::statement("
             ALTER TABLE trail_applications
             ADD CONSTRAINT trail_applications_status_check
-            CHECK (status IN ('under_compilation', 'under_review', 'rejected', 'approved'))
+            CHECK (status IN ('under_compilation', 'under_review', 'rejected', 'approved', 'cancelled'))
         ");
     }
 
