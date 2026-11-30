@@ -28,6 +28,14 @@ class TrailApplicationFactory extends Factory
     }
 
     /**
+     * Un'istanza chiusa dal canale prima della trasmissione (oc:9062).
+     */
+    public function cancelled(): static
+    {
+        return $this->state(['status' => TrailApplicationStatus::Cancelled]);
+    }
+
+    /**
      * Un'istanza in compilazione con il fascicolo completo: ogni campo
      * obbligatorio valorizzato e ogni allegato obbligatorio presente.
      *

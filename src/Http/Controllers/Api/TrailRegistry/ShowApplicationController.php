@@ -69,8 +69,12 @@ class ShowApplicationController extends Controller
      *   confermata: si possono caricare gli allegati.
      * - `under_review` — confermata e in istruttoria.
      * - `approved` — approvata: `code` porta il numero del sentiero.
-     * - `rejected` — respinta: `rejection_reason` porta il motivo scritto
+     * - `rejected` — respinta: `closure_reason` porta il motivo scritto
      *   dall'operatore.
+     * - `cancelled` — annullata da chi l'aveva presentata, prima della
+     *   trasmissione: `closure_reason` porta il motivo, se è stato dato. È uno
+     *   stato **terminale** e non si riapre, e il numero che la domanda aveva
+     *   prenotato è tornato disponibile.
      *
      * ### Il numero del sentiero
      *
@@ -116,7 +120,7 @@ class ShowApplicationController extends Controller
         [$demData, $needsDem] = $this->demOutcome($application);
 
         /**
-         * Lo stato della domanda. `code` e `rejection_reason` ci sono sempre, e sono `null` finché la
+         * Lo stato della domanda. `code` e `closure_reason` ci sono sempre, e sono `null` finché la
          * domanda non è rispettivamente approvata o respinta.
          */
         return response()->json([
@@ -146,9 +150,11 @@ class ShowApplicationController extends Controller
             /**
              * A che punto è la domanda. `under_compilation`: creata, non ancora confermata.
              * `under_review`: confermata e in istruttoria. `approved`: approvata, e `code` porta il
-             * numero del sentiero. `rejected`: respinta, e `rejection_reason` porta il motivo.
+             * numero del sentiero. `rejected`: respinta, e `closure_reason` porta il motivo.
+             * `cancelled`: annullata prima della trasmissione da chi l'aveva presentata, stato
+             * terminale da cui non si torna indietro.
              *
-             * @var 'under_compilation'|'under_review'|'approved'|'rejected'
+             * @var 'under_compilation'|'under_review'|'approved'|'rejected'|'cancelled'
              */
             'status' => $application->status->value,
             /**
@@ -224,14 +230,19 @@ class ShowApplicationController extends Controller
              */
             'approved_data' => $this->approvedData($application),
             /**
-             * Il motivo del respingimento, scritto dall'operatore che ha istruito la domanda. **È
-             * `null` in ogni stato diverso da `rejected`, e non è un errore**: una domanda non
-             * respinta non ha un motivo. Con `status` `rejected` è sempre valorizzato.
+             * Perché la domanda si è chiusa. Con `status` `rejected` è il motivo del respingimento,
+             * scritto dall'operatore che ha istruito la domanda, ed è sempre valorizzato. Con
+             * `cancelled` è il motivo dell'annullamento, che chi annulla può non aver dato: lì può
+             * essere `null`. **In ogni altro stato è `null`, e non è un errore**: una domanda
+             * aperta non ha un motivo di chiusura.
              *
              * @var string|null
              */
-            'rejection_reason' => $application->status === TrailApplicationStatus::Rejected
-                ? $application->rejection_reason
+            'closure_reason' => in_array($application->status, [
+                TrailApplicationStatus::Rejected,
+                TrailApplicationStatus::Cancelled,
+            ], true)
+                ? $application->closure_reason
                 : null,
         ]);
     }

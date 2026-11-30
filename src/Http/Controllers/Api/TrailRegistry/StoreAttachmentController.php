@@ -121,7 +121,9 @@ class StoreAttachmentController extends Controller
                 // «inesistente»: la domanda e' del chiamante e lo stato e' un
                 // fatto che puo' conoscere.
                 if ($locked->status !== TrailApplicationStatus::UnderCompilation) {
-                    return 'closed';
+                    // «Trasmessa» e' falso su una domanda annullata: due esiti
+                    // distinti per due messaggi distinti (oc:9062).
+                    return $locked->status === TrailApplicationStatus::Cancelled ? 'cancelled' : 'closed';
                 }
 
                 if ($collection === TrailApplication::PHOTOS_COLLECTION) {
@@ -143,6 +145,7 @@ class StoreAttachmentController extends Controller
         }
 
         return match ($outcome) {
+            'cancelled' => $this->failure(__('The application has been cancelled and no longer accepts attachments'), 409),
             'closed' => $this->failure(__('The application has already been submitted and no longer accepts attachments'), 409),
             'limit' => $this->failure(__('The application already has the maximum of :max different photos', ['max' => self::MAX_PHOTOS]), 422),
             default => $this->stored($application, $collection),

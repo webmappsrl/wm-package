@@ -76,6 +76,12 @@ class StoreApplicationController extends Controller
      * `reference` e si ottiene l'identificatore della domanda nata, da cui si
      * prosegue con le modifiche.
      *
+     * C'è un caso in cui da quella domanda non si riprende: se è stata
+     * **annullata**. Il riferimento resta legato a lei anche da chiusa, quindi
+     * la risposta è sempre `422`, ma l'`id` che porta è di una domanda che non
+     * accetta più niente — e il testo dell'errore lo dice. Una pratica nuova
+     * nasce con un riferimento nuovo.
+     *
      * Il comportamento è quello che la bozza IETF `Idempotency-Key` descrive
      * per una risorsa che non confronta il contenuto delle richieste:
      * <https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/>.
@@ -422,8 +428,17 @@ class StoreApplicationController extends Controller
      */
     protected function referenceAlreadyUsed(TrailApplication $existing): JsonResponse
     {
+        // Su una domanda annullata il consiglio implicito di questa risposta —
+        // riprendi da quella che esiste — non si puo' seguire: il riferimento
+        // resta occupato, ma la domanda non accetta piu' niente. Dirlo e' il
+        // solo modo perche' chi chiama non sbatta contro un identificatore
+        // morto (oc:9062).
+        $error = $existing->status === TrailApplicationStatus::Cancelled
+            ? __('An application with this reference already exists and has been cancelled: it cannot be resumed, and a new application needs a new reference')
+            : __('An application with this reference already exists');
+
         return response()->json([
-            'error' => __('An application with this reference already exists'),
+            'error' => $error,
             'id' => $existing->getKey(),
         ], 422);
     }

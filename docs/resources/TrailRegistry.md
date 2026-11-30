@@ -97,6 +97,7 @@ porta un sentiero. Non duplicarne la logica nei consumer.
 | `registerExistingCode()` | registra un codice storico già esistente |
 | `confirmCompilation()` | chiude la compilazione di una domanda arrivata dal canale API e la porta in istruttoria. È l'unico punto in cui il fascicolo viene verificato tutto insieme: ci sono i campi obbligatori e gli allegati, i valori sono ammessi, i vincoli fra campi rispettati. Solleva `ApplicationIncompleteException`, che porta `missing` (cosa manca) e `invalid` (cosa c'è ma non va bene) |
 | `approve($application, $userId = null, $choices = [])` / `reject($reason)` | la decisione dell'istruttoria su una domanda `under_review`: l'approvazione crea il sentiero, rende definitivo il codice e scrive le scelte dell'operatore (vedi «Attività primaria»); il respingimento libera il numero e salva il motivo. Le usano le Action di Nova e qualunque altro punto da cui si decide una domanda |
+| `cancel($application, $closureReason = null, $userId = null)` | chiude una domanda ancora `under_compilation`, su decisione di chi l'ha presentata: la porta a `cancelled` e libera il numero con motivazione `application_cancelled`. La motivazione testuale è facoltativa, a differenza del respingimento. Ripetibile come `confirmCompilation()`: su una domanda già annullata restituisce `false` invece di sollevare, e non sovrascrive la motivazione della prima chiamata. Non ha un'Action Nova, perché la decisione non è di chi istruisce (oc:9062) |
 
 I tre metodi di lettura rispondono a domande diverse e non sono intercambiabili:
 `availableNumbers()` esclude un numero appena il numero puro è occupato,
@@ -436,10 +437,25 @@ php artisan migrate
 
 Il gate di CI va invocato con `--with=trail_registry`.
 
-Una colonna aggiunta a uno stub già pubblicato (come `rejection_reason`, oc:8567) non arriva da
+Una colonna aggiunta a uno stub già pubblicato (come `closure_reason`, oc:8567) non arriva da
 sola sui DB che hanno già la tabella: lo stub `create` esce con `hasTable` e la migration risulta
 già eseguita. Lì va aggiunta con un `ALTER`, e il gate non lo segnala: guarda i file, non le
 colonne, quando il file pubblicato è identico allo stub. È un limite noto.
+
+Vale anche per una colonna **rinominata** e per un `CHECK` allargato, e lì il prezzo è più alto:
+una colonna mancante lascia a `null` un campo, una colonna rinominata fa fallire ogni scrittura
+che la nomina. Con oc:9062 la rinomina di `rejection_reason` in `closure_reason` e il quinto
+valore dello stato chiedono questo, su ogni database che ha già la tabella:
+
+```sql
+ALTER TABLE trail_applications RENAME COLUMN rejection_reason TO closure_reason;
+ALTER TABLE trail_applications DROP CONSTRAINT trail_applications_status_check;
+ALTER TABLE trail_applications ADD CONSTRAINT trail_applications_status_check
+  CHECK (status IN ('under_compilation','under_review','rejected','approved','cancelled'));
+```
+
+I `CHECK` sfuggono al gate per una ragione in più: non li legge proprio, perché estrae le colonne
+dichiarate con `Schema::create`/`Schema::table` e non i `DB::statement` che aggiungono i vincoli.
 
 ## Interfaccia Nova
 

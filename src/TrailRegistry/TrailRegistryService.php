@@ -1098,13 +1098,85 @@ class TrailRegistryService
 
             $locked->update([
                 'status' => TrailApplicationStatus::Rejected,
-                'rejection_reason' => $reason,
+                'closure_reason' => $reason,
             ]);
         });
 
         $application->setAttribute('status', TrailApplicationStatus::Rejected);
-        $application->setAttribute('rejection_reason', $reason);
-        $application->syncOriginalAttributes(['status', 'rejection_reason']);
+        $application->setAttribute('closure_reason', $reason);
+        $application->syncOriginalAttributes(['status', 'closure_reason']);
+    }
+
+    /**
+     * Chiude una domanda ancora in compilazione, su decisione dello sportello
+     * che l'ha aperta: il richiedente ha ritirato, la pratica e' stata
+     * dichiarata non procedibile, o l'istruttoria dello sportello ha dato
+     * esito negativo (oc:9062). Il numero che la domanda aveva prenotato
+     * torna disponibile per il suo settore.
+     *
+     * Solo dalla compilazione: dopo la trasmissione la domanda e' nello spazio
+     * di Forestas, e da li' la decidono approve() e reject().
+     *
+     * Ripetibile come confirmCompilation(): su una domanda gia' annullata non
+     * solleva e restituisce `false`, perche' chi ritenta dopo un timeout di
+     * rete non deve credere di non aver chiuso niente. La motivazione della
+     * prima chiamata non si sovrascrive: quella chiamata non decide piu'
+     * nulla.
+     *
+     * @param  string|null  $closureReason  il motivo, facoltativo: a differenza
+     *                                      del respingimento, che deve dire al
+     *                                      richiedente cosa correggere, qui la
+     *                                      pratica e' chiusa anche dall'altra parte
+     * @return bool `true` se l'ha chiusa questa chiamata, `false` se lo era gia'
+     *
+     * @throws InvalidTrailApplicationTransitionException se la domanda non e' in compilazione
+     */
+    public function cancel(TrailApplication $application, ?string $closureReason = null, ?int $userId = null): bool
+    {
+        $cancelledNow = DB::transaction(function () use ($application, $closureReason, $userId): bool {
+            /** @var TrailApplication|null $locked */
+            $locked = $application->newQuery()
+                ->whereKey($application->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                // Cancellata fra la chiamata e il lock: come in
+                // confirmCompilation(), e' un fatto del dominio.
+                throw (new ModelNotFoundException)->setModel(TrailApplication::class, [$application->getKey()]);
+            }
+
+            if ($locked->status === TrailApplicationStatus::Cancelled) {
+                return false;
+            }
+
+            if ($locked->status !== TrailApplicationStatus::UnderCompilation) {
+                throw InvalidTrailApplicationTransitionException::forAction($locked->status, 'annullare');
+            }
+
+            $code = $locked->activeCode;
+
+            // Il codice attivo puo' non esserci — una sostituzione lo ha gia'
+            // liberato — e release() invece lo pretende.
+            if ($code !== null) {
+                $this->release($code, 'application_cancelled', $userId);
+            }
+
+            $locked->update([
+                'status' => TrailApplicationStatus::Cancelled,
+                'closure_reason' => $closureReason,
+            ]);
+
+            return true;
+        });
+
+        if ($cancelledNow) {
+            $application->setAttribute('status', TrailApplicationStatus::Cancelled);
+            $application->setAttribute('closure_reason', $closureReason);
+            $application->syncOriginalAttributes(['status', 'closure_reason']);
+        }
+
+        return $cancelledNow;
     }
 
     /**

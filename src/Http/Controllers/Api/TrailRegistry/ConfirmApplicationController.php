@@ -7,6 +7,7 @@ use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Wm\WmPackage\Http\Requests\TrailRegistry\ConfirmApplicationRequest;
+use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
 use Wm\WmPackage\TrailRegistry\Exceptions\ApplicationIncompleteException;
 use Wm\WmPackage\TrailRegistry\Exceptions\InvalidTrailApplicationTransitionException;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
@@ -104,8 +105,12 @@ class ConfirmApplicationController extends Controller
                 'invalid' => $e->invalid(),
             ], 422);
         } catch (InvalidTrailApplicationTransitionException) {
+            // Una domanda annullata non e' stata «decisa»: la decisione e'
+            // stata dello sportello, prima della trasmissione (oc:9062).
             return response()->json([
-                'error' => __('The application has already been decided and can no longer be submitted'),
+                'error' => $application->status === TrailApplicationStatus::Cancelled
+                    ? __('The application has been cancelled and can no longer be submitted')
+                    : __('The application has already been decided and can no longer be submitted'),
             ], 409);
         }
 

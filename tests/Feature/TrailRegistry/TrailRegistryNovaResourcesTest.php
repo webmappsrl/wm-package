@@ -231,11 +231,11 @@ it('mostra la motivazione del respingimento solo sulle istanze respinte', functi
     $request = NovaRequest::create('/');
 
     $reasonField = fn (TrailApplicationModel $application) => collect((new TrailApplicationResource($application))->fields($request))
-        ->first(fn ($f) => $f->attribute === 'rejection_reason');
+        ->first(fn ($f) => $f->attribute === 'closure_reason');
 
     $rejected = TrailApplicationModel::factory()->create([
         'status' => TrailApplicationStatus::Rejected,
-        'rejection_reason' => 'Tracciato sovrapposto al sentiero 105',
+        'closure_reason' => 'Tracciato sovrapposto al sentiero 105',
     ]);
     $underReview = TrailApplicationModel::factory()->create([
         'status' => TrailApplicationStatus::UnderReview,
@@ -244,6 +244,35 @@ it('mostra la motivazione del respingimento solo sulle istanze respinte', functi
     expect($reasonField($rejected)->authorizedToSee($request))->toBeTrue()
         ->and($reasonField($rejected)->isShownOnIndex($request, $rejected))->toBeFalse()
         ->and($reasonField($underReview)->authorizedToSee($request))->toBeFalse();
+});
+
+it('mostra la motivazione anche sulle istanze annullate dal canale', function () {
+    // Su un'annullata e' l'unico posto in cui l'operatore legge perche' lo
+    // sportello ha chiuso la pratica (oc:9062).
+    $request = NovaRequest::create('/');
+
+    $cancelled = TrailApplicationModel::factory()->cancelled()->create([
+        'closure_reason' => 'Ritirata dal richiedente',
+    ]);
+
+    $reasonField = collect((new TrailApplicationResource($cancelled))->fields($request))
+        ->first(fn ($f) => $f->attribute === 'closure_reason');
+
+    expect($reasonField->authorizedToSee($request))->toBeTrue();
+});
+
+it('non offre approvazione e respingimento su un istanza annullata', function () {
+    $request = NovaRequest::create('/');
+    $cancelled = TrailApplicationModel::factory()->cancelled()->create();
+    $resource = new TrailApplicationResource($cancelled);
+
+    $actions = collect($resource->actions($request))
+        ->filter(fn ($action) => in_array(class_basename($action), ['ApproveTrailApplication', 'RejectTrailApplication'], true));
+
+    expect($actions)->toHaveCount(2);
+    foreach ($actions as $action) {
+        expect($action->authorizedToRun($request, $cancelled))->toBeFalse();
+    }
 });
 
 it('ha le chiavi nuove delle azioni di istruttoria in it.json ed en.json', function () {
@@ -256,7 +285,7 @@ it('ha le chiavi nuove delle azioni di istruttoria in it.json ed en.json', funct
         'Applications rejected: :rejected. Skipped because not under review: :refused.',
         'No application approved: only applications under review can be approved.',
         'No application rejected: only applications under review can be rejected.',
-        'Rejection reason',
+        'Closure reason',
         'Visible to the applicant: explain what to correct in the new application.',
     ];
 

@@ -45,7 +45,7 @@ class RejectTrailApplication extends Action
             // essere invocato direttamente, e su un'istanza gia' approvata la
             // respinta libererebbe un numero assegnato.
             try {
-                $service->reject($application, (string) $fields->get('rejection_reason'), auth()->id());
+                $service->reject($application, (string) $fields->get('closure_reason'), auth()->id());
                 $rejected++;
             } catch (InvalidTrailApplicationTransitionException) {
                 $refused++;
@@ -73,7 +73,7 @@ class RejectTrailApplication extends Action
     public function fields(NovaRequest $request): array
     {
         return [
-            Textarea::make(__('Rejection reason'), 'rejection_reason')
+            Textarea::make(__('Closure reason'), 'closure_reason')
                 ->rules('required', 'max:2000')
                 ->help(__('Visible to the applicant: explain what to correct in the new application.')),
         ];

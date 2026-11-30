@@ -51,7 +51,7 @@ use Wm\WmPackage\TrailRegistry\TrailRegistryClasses;
  * @property string|null $name
  * @property array<string, mixed>|null $api_data
  * @property array<string, mixed>|null $properties
- * @property string|null $rejection_reason
+ * @property string|null $closure_reason
  * @property Carbon|null $updated_at
  * @property-read User $user
  * @property-read Collection<int, TrailRegistryCode> $codes
@@ -127,7 +127,7 @@ class TrailApplication extends MultiLineString
         'reference',
         'geometry',
         'properties',
-        'rejection_reason',
+        'closure_reason',
     ];
 
     protected $casts = [

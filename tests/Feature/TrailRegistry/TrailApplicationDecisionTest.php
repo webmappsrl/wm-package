@@ -87,8 +87,8 @@ it('respinge una domanda in istruttoria: libera il numero e salva il motivo', fu
 
     $fresh = $this->application->fresh();
     expect($fresh->status)->toBe(TrailApplicationStatus::Rejected)
-        ->and($fresh->rejection_reason)->toBe('Tracciato sovrapposto al sentiero 105')
-        ->and($application->rejection_reason)->toBe('Tracciato sovrapposto al sentiero 105');
+        ->and($fresh->closure_reason)->toBe('Tracciato sovrapposto al sentiero 105')
+        ->and($application->closure_reason)->toBe('Tracciato sovrapposto al sentiero 105');
     expect($this->code->fresh()->status)->toBe(TrailCodeStatus::Released);
     expect($this->code->fresh()->events->last()->reason)->toBe('application_rejected');
 });
@@ -101,5 +101,5 @@ it('non respinge una domanda gia approvata: il numero assegnato resta al sentier
         ->toThrow(InvalidTrailApplicationTransitionException::class);
     expect($this->code->fresh()->status)->toBe(TrailCodeStatus::Assigned)
         ->and($this->code->fresh()->ec_track_id)->toBe($track->id);
-    expect($this->application->fresh()->rejection_reason)->toBeNull();
+    expect($this->application->fresh()->closure_reason)->toBeNull();
 });
