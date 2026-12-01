@@ -125,7 +125,7 @@ class StoreApplicationController extends Controller
      * `duration_backward` in minuti interi.
      */
     #[BodyParameter('reference', description: 'Il riferimento con cui la pratica è identificata presso chi la consegna. **Obbligatorio** e **univoco**: una creazione con un riferimento già usato non apre una seconda domanda e risponde `422` con l\'`id` di quella esistente. Non è uno dei campi 29-65 del format.', example: 'FORES_02/2026/000123')]
-    #[BodyParameter('name', description: 'Nome con cui la domanda è identificata. Non è uno dei campi 29-65 del format.', example: 'Sentiero del Monte Arcosu')]
+    #[BodyParameter('name', description: 'Il nome del tracciato che viaggia in `geometry`: è il sentiero a essere identificato, non la domanda. **Obbligatorio**, al massimo 255 caratteri. Resta il nome del sentiero anche dopo l\'approvazione, accanto al numero del registro. Non è uno dei campi 29-65 del format.', example: 'Sentiero del Monte Arcosu')]
     #[BodyParameter('geometry', description: 'Il tracciato: un file GPX (traccia o rotta) o GeoJSON con almeno una linea di due punti, **al massimo 5 MB**. Campo 68 del format — *Traccia GPS/cartografia digitale*. Viaggia in questa chiamata e non si ricarica con quella degli allegati.')]
     #[Response(status: 422, description: 'Modulo non valido (errori per campo), riferimento già usato (la risposta porta l\'`id` della domanda esistente), tracciato illeggibile o fuori da ogni settore del catasto, oppure settore senza numeri liberi.', type: 'array{error: string, id?: int}|array{message: string, errors: array<string, string[]>}')]
     public function __invoke(StoreApplicationRequest $request): JsonResponse

@@ -218,7 +218,9 @@ class ShowApplicationController extends Controller
              * errore**: finché la domanda non è approvata nessuna decisione è definitiva. È `null`
              * anche per una domanda approvata prima che la decisione venisse registrata: in quel
              * caso il dato non esiste, e `submitted_data` resta l'unico riferimento. Con `status`
-             * `approved` e la decisione registrata è sempre un oggetto con quattro chiavi:
+             * `approved` e la decisione registrata è sempre un oggetto con quattro chiavi, più le
+             * classificazioni che questo Catasto registra sul sentiero — qui `validation_status` e
+             * `walkability_status`. Le quattro:
              * `activities`, l'elenco degli identifier delle attività confermate; `difficulty`, la
              * mappa dall'identifier della famiglia di difficoltà (per esempio `hiking-difficulty`)
              * al livello scelto (per esempio `E`); `primary_activity`, l'identifier dell'attività
@@ -227,7 +229,35 @@ class ShowApplicationController extends Controller
              * `activities` vuoto, `difficulty` vuoto (`{}`) e `primary_activity` a `null`: è una
              * decisione presa, non un dato mancante.
              *
-             * @var array{activities: list<string>, difficulty: array<string, string>, primary_activity: string|null, approved_at: string}|null
+             * I due stati li decide il Catasto, non chi presenta la domanda, e appartengono al
+             * sentiero nato dall'approvazione: per questo stanno qui e non in `submitted_data`.
+             * Viaggiano come identifier, e il numero in fondo è il valore-indicatore della scala.
+             * Sono `null` se il sentiero non porta ancora quella classificazione.
+             *
+             * **Stato di accatastamento** (`validation_status`)
+             *
+             * | Identificativo | Etichetta |
+             * |---|---|
+             * | `validation-status-0` | Non ancora catalogato |
+             * | `validation-status-1` | In fase di accreditamento — primo accatastamento |
+             * | `validation-status-2` | In fase di controllo, prima validazione o revisione |
+             * | `validation-status-3` | Accreditamento parziale (verifiche documentali parziali) |
+             * | `validation-status-4` | Iter di accatastamento completato (inserito nel catasto regionale) |
+             * | `validation-status-5` | Tracciato validato tappa per tappa |
+             * | `validation-status-6` | Tracciato completo e gestito |
+             *
+             * **Livello di percorribilità** (`walkability_status`)
+             *
+             * | Identificativo | Etichetta |
+             * |---|---|
+             * | `walkability-status-0` | Non percorribile |
+             * | `walkability-status-1` | Non verificato (percorribilità sconosciuta o non attestabile) |
+             * | `walkability-status-2` | Verifiche necessarie o in corso |
+             * | `walkability-status-3` | Parzialmente percorribile / in manutenzione |
+             * | `walkability-status-4` | Tracciato percorribile |
+             * | `walkability-status-5` | Tracciato controllato |
+             *
+             * @var array{activities: list<string>, difficulty: array<string, string>, primary_activity: string|null, approved_at: string, validation_status: string|null, walkability_status: string|null}|null
              */
             'approved_data' => $this->approvedData($application),
             /**
@@ -328,7 +358,48 @@ class ShowApplicationController extends Controller
             'difficulty' => $difficulty === [] ? (object) [] : $difficulty,
             'primary_activity' => $properties['approved_primary_activity'] ?? null,
             'approved_at' => $approvedAt,
-        ];
+        ] + $this->trackTaxonomies($application);
+    }
+
+    /**
+     * Le classificazioni del sentiero nato dalla domanda, chiave della
+     * risposta => identifier del termine.
+     *
+     * Quali siano lo dice la configurazione del Catasto
+     * (`trail_registry.api.track_taxonomies`) e non questo codice: il package
+     * installa la percorribilita' ma non sa nulla, per esempio, dello stato di
+     * accatastamento, che su forestas e' una famiglia dichiarata li'. Con la
+     * chiave vuota — il default — non si aggiunge niente.
+     *
+     * Il sentiero si raggiunge dal registro dei codici, che tiene tutti e due i
+     * capi del legame (`trail_application_id` e `ec_track_id`) ed e' lo stesso
+     * codice da cui esce il numero del sentiero poco sopra. Non si cerca per
+     * `properties->trail_application_id` del sentiero — che pure l'approvazione
+     * scrive — perche' sarebbe una query su una chiave JSON senza indice a ogni
+     * lettura della domanda.
+     *
+     * Un sentiero che non c'e', o che quella classificazione non ce l'ha, da'
+     * `null`: la chiave e' sempre presente, cosi' chi legge non deve
+     * distinguere «assente» da «non classificato», e la lettura non fallisce
+     * su una domanda approvata prima che questo legame esistesse.
+     *
+     * @return array<string, string|null>
+     */
+    protected function trackTaxonomies(TrailApplication $application): array
+    {
+        /** @var array<string, string> $families */
+        $families = (array) config('wm-package.features.trail_registry.api.track_taxonomies', []);
+
+        if ($families === []) {
+            return [];
+        }
+
+        $track = $application->activeCode?->ecTrack;
+
+        return array_map(
+            fn (string $identifier): ?string => $track?->term($identifier)?->identifier,
+            $families,
+        );
     }
 
     /**

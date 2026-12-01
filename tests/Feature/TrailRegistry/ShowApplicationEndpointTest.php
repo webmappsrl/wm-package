@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Fields\ActionFields;
 use Wm\WmPackage\Http\Controllers\Api\TrailRegistry\ShowApplicationController;
 use Wm\WmPackage\Models\App;
+use Wm\WmPackage\Models\TaxonomyTerm;
 use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Tests\Feature\TrailRegistry\Support\ShardTrailApplication;
 use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
@@ -358,6 +359,77 @@ it('restituisce la decisione accanto alla proposta', function () {
         ->assertJsonPath('approved_data.activities', ['hiking', 'mtb'])
         ->assertJsonPath('approved_data.difficulty', ['hiking-difficulty' => 'E'])
         ->assertJsonPath('approved_data.approved_at', '2026-11-24T10:15:00+00:00');
+});
+
+/**
+ * Attacca al sentiero della domanda una classificazione, e restituisce l'identifier della
+ * famiglia e quello del termine.
+ *
+ * Gli identifier sono unici: un identifier fisso gia' presente fa scattare il controllo dei
+ * doppioni di `TaxonomyObserver`, e quali tassonomie esistano dipende dallo shard.
+ *
+ * @return array{0: string, 1: string}
+ */
+function classifyApplicationTrack(TrailApplication $application, string $prefix): array
+{
+    $track = $application->activeCode?->ecTrack;
+    expect($track)->not->toBeNull();
+
+    $family = TaxonomyTerm::create([
+        'identifier' => $prefix.'-'.uniqid(),
+        'name' => ['it' => 'Famiglia di prova'],
+    ]);
+    $term = TaxonomyTerm::create([
+        'identifier' => $prefix.'-term-'.uniqid(),
+        'parent_id' => $family->id,
+        'name' => ['it' => 'Termine di prova'],
+    ]);
+    $track->taxonomyTerms()->attach($term->id);
+
+    return [(string) $family->identifier, (string) $term->identifier];
+}
+
+it('restituisce le classificazioni del sentiero che il Catasto dichiara', function () {
+    $application = approvedApplication(['approved_at' => '2026-11-24T10:15:00+00:00']);
+
+    [$validationFamily, $validationTerm] = classifyApplicationTrack($application, 'validation');
+    [$walkabilityFamily, $walkabilityTerm] = classifyApplicationTrack($application, 'walkability');
+
+    config(['wm-package.features.trail_registry.api.track_taxonomies' => [
+        'validation_status' => $validationFamily,
+        'walkability_status' => $walkabilityFamily,
+    ]]);
+
+    showApplication($application->fresh())
+        ->assertOk()
+        ->assertJsonPath('approved_data.validation_status', $validationTerm)
+        ->assertJsonPath('approved_data.walkability_status', $walkabilityTerm);
+});
+
+it('restituisce null per una classificazione che il sentiero non ha', function () {
+    $application = approvedApplication(['approved_at' => '2026-11-24T10:15:00+00:00']);
+
+    config(['wm-package.features.trail_registry.api.track_taxonomies' => [
+        'validation_status' => 'una-famiglia-che-il-sentiero-non-porta',
+    ]]);
+
+    // La chiave c'e' lo stesso: chi legge non deve distinguere «assente» da «non classificato».
+    showApplication($application->fresh())
+        ->assertOk()
+        ->assertJsonPath('approved_data.validation_status', null)
+        ->assertJsonStructure(['approved_data' => ['validation_status']]);
+});
+
+it('non aggiunge classificazioni dove il Catasto non ne dichiara', function () {
+    $application = approvedApplication(['approved_at' => '2026-11-24T10:15:00+00:00']);
+
+    // E' il default del package: quali classificazioni esistano lo sa lo shard, non questo codice.
+    config(['wm-package.features.trail_registry.api.track_taxonomies' => []]);
+
+    $decision = showApplication($application->fresh())->assertOk()->json('approved_data');
+
+    expect(array_keys($decision))
+        ->toBe(['activities', 'difficulty', 'primary_activity', 'approved_at']);
 });
 
 it('non restituisce una decisione su una domanda non ancora approvata', function () {

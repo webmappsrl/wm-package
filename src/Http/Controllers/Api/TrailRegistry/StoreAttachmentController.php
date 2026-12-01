@@ -78,10 +78,10 @@ class StoreAttachmentController extends Controller
      * questo endpoint non la accetta. Gli allegati che si caricano qui sono gli
      * altri, dal campo 67 al 72.
      */
-    #[BodyParameter('collection', description: 'Dove va l\'allegato: `report` (campo 67), `trail_data_sheet` (campo 69), `photo_1` … `photo_5` (campo 70, una fotografia per collection), `authorizations` (campo 71), `maintenance_plan` (campo 72). `original_geometry`, cioè la traccia (campo 68), non è ammessa.')]
+    #[BodyParameter('collection', description: "Dove va l'allegato.\n\n| Identificativo | Documento | Campo del format |\n|---|---|---|\n| `report` | Relazione | 67 |\n| `trail_data_sheet` | Scheda dati del sentiero | 69 |\n| `photo_1` | Documentazione fotografica, prima fotografia | 70 |\n| `photo_2` | Documentazione fotografica, seconda fotografia | 70 |\n| `photo_3` | Documentazione fotografica, terza fotografia | 70 |\n| `photo_4` | Documentazione fotografica, quarta fotografia | 70 |\n| `photo_5` | Documentazione fotografica, quinta fotografia | 70 |\n| `authorizations` | Autorizzazioni | 71 |\n| `maintenance_plan` | Piano di manutenzione | 72 |\n\nLe cinque fotografie del campo 70 hanno una `collection` ciascuna, così ognuna si sostituisce per conto suo. `original_geometry`, cioè la traccia (campo 68), **non è ammessa**: il tracciato viaggia con la creazione e con la compilazione, non da qui. Un valore fuori da questa tabella è rifiutato con `422`.")]
     #[BodyParameter('file', description: 'Il documento. Un file per chiamata.')]
     #[Response(status: 404, description: 'Domanda non trovata: l\'identificatore non esiste, oppure la domanda non è nata da questo canale. I due casi ricevono la stessa risposta.')]
-    #[Response(status: 409, description: 'La domanda è già stata trasmessa e non accetta più allegati.', type: 'array{error: string}')]
+    #[Response(status: 409, description: "Il fascicolo è chiuso e non accetta più allegati, per uno di due motivi che l'`error` distingue: la domanda è già stata **trasmessa**, oppure è stata **annullata**. In entrambi i casi non si riapre, e una domanda nuova nasce con un riferimento nuovo.", type: 'array{error: string}')]
     #[Response(status: 422, description: 'Richiesta non valida: `collection` non ammessa oppure file mancante.', type: 'array{message: string, errors: array<string, string[]>}')]
     public function __invoke(StoreAttachmentRequest $request, TrailApplication $application): JsonResponse
     {
