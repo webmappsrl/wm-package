@@ -254,7 +254,7 @@ it('stores an empty image_url in config_home when the activity has an image', fu
         'name' => ['it' => 'Escursionismo', 'en' => 'Escursionismo'],
     ]);
     $media = $activity->addMedia(UploadedFile::fake()->image('hiking.jpg', 800, 600))->toMediaCollection('default');
-    $media->markAsConversionGenerated(MediaService::make()->getMediaConversionNameByWidthAndHeight(400, 200));
+    $media->markAsConversionGenerated(MediaService::make()->thumbnailConversionName());
     $media->save();
 
     $groups = [

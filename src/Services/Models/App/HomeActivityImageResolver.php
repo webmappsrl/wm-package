@@ -109,8 +109,9 @@ class HomeActivityImageResolver
         }
 
         $mediaService = MediaService::make();
-        $conversion = $mediaService->getMediaConversionNameByWidthAndHeight(400, 200);
 
-        return $media->hasGeneratedConversion($conversion) ? (string) $mediaService->getThumbnailUrl($media) : '';
+        return $media->hasGeneratedConversion($mediaService->thumbnailConversionName())
+            ? (string) $mediaService->getThumbnailUrl($media)
+            : '';
     }
 }

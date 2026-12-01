@@ -16,9 +16,7 @@ class RefreshAppConfigOnActivityThumbnail
 {
     public function handle(ConversionHasBeenCompletedEvent $event): void
     {
-        $thumbnail = MediaService::make()->getMediaConversionNameByWidthAndHeight(400, 200);
-
-        if ($event->conversion->getName() !== $thumbnail) {
+        if ($event->conversion->getName() !== MediaService::make()->thumbnailConversionName()) {
             return;
         }
 

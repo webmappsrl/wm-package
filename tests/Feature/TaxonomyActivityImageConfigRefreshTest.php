@@ -16,6 +16,7 @@ use Wm\WmPackage\Models\Layer;
 use Wm\WmPackage\Models\Media;
 use Wm\WmPackage\Models\TaxonomyActivity;
 use Wm\WmPackage\Services\Models\App\ActivityImageConfigRefresher;
+use Wm\WmPackage\Services\Models\MediaService;
 
 uses(TestCase::class, DatabaseTransactions::class);
 
@@ -57,7 +58,7 @@ function refreshTestActivityWithImage(): array
     return [$activity, $media];
 }
 
-function completeConversion(Media $media, string $name): void
+function refreshTestCompleteConversion(Media $media, string $name): void
 {
     event(new ConversionHasBeenCompletedEvent($media, Conversion::create($name)));
 }
@@ -68,7 +69,7 @@ it('dispatches UpdateAppConfigJob for each app using the activity when its 400x2
     $first = refreshTestApp([$activity->identifier]);
     $second = refreshTestApp(['other-'.uniqid(), $activity->identifier]);
 
-    completeConversion($media, 'thumbnail_400_200');
+    refreshTestCompleteConversion($media, MediaService::make()->thumbnailConversionName());
 
     Bus::assertDispatched(UpdateAppConfigJob::class, fn (UpdateAppConfigJob $job) => $job->appId === $first->id);
     Bus::assertDispatched(UpdateAppConfigJob::class, fn (UpdateAppConfigJob $job) => $job->appId === $second->id);
@@ -87,7 +88,7 @@ it('does not dispatch for apps whose carousels do not use the activity', functio
     [, $media] = refreshTestActivityWithImage();
     $app = refreshTestApp(['other-'.uniqid()]);
 
-    completeConversion($media, 'thumbnail_400_200');
+    refreshTestCompleteConversion($media, MediaService::make()->thumbnailConversionName());
 
     Bus::assertNotDispatched(UpdateAppConfigJob::class, fn (UpdateAppConfigJob $job) => $job->appId === $app->id);
 });
@@ -97,7 +98,7 @@ it('does not dispatch for other conversions of the activity image', function () 
     [$activity, $media] = refreshTestActivityWithImage();
     $app = refreshTestApp([$activity->identifier]);
 
-    completeConversion($media, 'thumbnail_150_150');
+    refreshTestCompleteConversion($media, 'thumbnail_150_150');
 
     Bus::assertNotDispatched(UpdateAppConfigJob::class, fn (UpdateAppConfigJob $job) => $job->appId === $app->id);
 });
@@ -116,7 +117,7 @@ it('does not dispatch and does not query apps for media of other models', functi
         }
     });
 
-    completeConversion($media, 'thumbnail_400_200');
+    refreshTestCompleteConversion($media, MediaService::make()->thumbnailConversionName());
 
     expect($appQueries)->toBe(0)
         ->and(Bus::dispatched(UpdateAppConfigJob::class)->count())->toBe($dispatchedBefore);

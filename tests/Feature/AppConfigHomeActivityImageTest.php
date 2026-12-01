@@ -26,7 +26,7 @@ beforeEach(function () {
 /**
  * Un'App con `config_home` scritto direttamente nella colonna, come lo salva il resolver di Nova.
  */
-function appWithConfigHome(array|string $home): App
+function activityImageTestApp(array|string $home): App
 {
     $app = App::factory()->createQuietly();
     DB::table('apps')->where('id', $app->id)->update([
@@ -36,12 +36,12 @@ function appWithConfigHome(array|string $home): App
     return $app->fresh();
 }
 
-function homeOf(App $app): array
+function activityImageTestHome(App $app): array
 {
     return (new AppConfigService($app->fresh()))->config()['HOME'] ?? [];
 }
 
-function activitiesBox(array $items, string $itemType = 'activities'): array
+function activityImageTestBox(array $items, string $itemType = 'activities'): array
 {
     return [
         'box_type' => 'horizontal_scroll',
@@ -51,19 +51,19 @@ function activitiesBox(array $items, string $itemType = 'activities'): array
     ];
 }
 
-function activityItem(string $res, string $imageUrl = ''): array
+function activityImageTestItem(string $res, string $imageUrl = ''): array
 {
     return ['title' => ['it' => 'Escursionismo', 'en' => 'Hiking'], 'res' => $res, 'image_url' => $imageUrl];
 }
 
-function activityWithImage(bool $thumbnailGenerated = true): array
+function activityImageTestActivity(bool $thumbnailGenerated = true): array
 {
     $activity = TaxonomyActivity::create(['identifier' => 'hiking-'.uniqid(), 'name' => ['it' => 'Escursionismo']]);
     /** @var Media $media */
     $media = $activity->addMedia(UploadedFile::fake()->image('hiking.jpg', 800, 600))->toMediaCollection('default');
 
     if ($thumbnailGenerated) {
-        $media->markAsConversionGenerated(MediaService::make()->getMediaConversionNameByWidthAndHeight(400, 200));
+        $media->markAsConversionGenerated(MediaService::make()->thumbnailConversionName());
         $media->save();
     }
 
@@ -72,82 +72,82 @@ function activityWithImage(bool $thumbnailGenerated = true): array
 
 it('uses the activity thumbnail when the item image_url is empty', function () {
     App::factory()->createQuietly();
-    [$activity, $media] = activityWithImage();
-    $app = appWithConfigHome(['HOME' => [activitiesBox([activityItem($activity->identifier)])]]);
+    [$activity, $media] = activityImageTestActivity();
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([activityImageTestItem($activity->identifier)])]]);
 
-    expect(homeOf($app)[0]['items'][0]['image_url'])->toBe(MediaService::make()->getThumbnailUrl($media));
+    expect(activityImageTestHome($app)[0]['items'][0]['image_url'])->toBe(MediaService::make()->getThumbnailUrl($media));
 });
 
 it('keeps the manual image_url when it is filled in', function () {
     App::factory()->createQuietly();
-    [$activity] = activityWithImage();
-    $app = appWithConfigHome(['HOME' => [activitiesBox([activityItem($activity->identifier, 'https://example.com/manual.jpg')])]]);
+    [$activity] = activityImageTestActivity();
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([activityImageTestItem($activity->identifier, 'https://example.com/manual.jpg')])]]);
 
-    expect(homeOf($app)[0]['items'][0]['image_url'])->toBe('https://example.com/manual.jpg');
+    expect(activityImageTestHome($app)[0]['items'][0]['image_url'])->toBe('https://example.com/manual.jpg');
 });
 
 it('treats a whitespace-only image_url as empty', function () {
     App::factory()->createQuietly();
-    [$activity, $media] = activityWithImage();
-    $app = appWithConfigHome(['HOME' => [activitiesBox([activityItem($activity->identifier, '   ')])]]);
+    [$activity, $media] = activityImageTestActivity();
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([activityImageTestItem($activity->identifier, '   ')])]]);
 
-    expect(homeOf($app)[0]['items'][0]['image_url'])->toBe(MediaService::make()->getThumbnailUrl($media));
+    expect(activityImageTestHome($app)[0]['items'][0]['image_url'])->toBe(MediaService::make()->getThumbnailUrl($media));
 });
 
 it('leaves image_url empty when the activity has no image', function () {
     $activity = TaxonomyActivity::create(['identifier' => 'hiking-'.uniqid(), 'name' => ['it' => 'Escursionismo']]);
-    $app = appWithConfigHome(['HOME' => [activitiesBox([activityItem($activity->identifier)])]]);
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([activityImageTestItem($activity->identifier)])]]);
 
-    expect(homeOf($app)[0]['items'][0]['image_url'])->toBe('');
+    expect(activityImageTestHome($app)[0]['items'][0]['image_url'])->toBe('');
 });
 
 it('leaves image_url empty while the thumbnail is not generated yet', function () {
     App::factory()->createQuietly();
-    [$activity] = activityWithImage(thumbnailGenerated: false);
-    $app = appWithConfigHome(['HOME' => [activitiesBox([activityItem($activity->identifier)])]]);
+    [$activity] = activityImageTestActivity(thumbnailGenerated: false);
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([activityImageTestItem($activity->identifier)])]]);
 
-    expect(homeOf($app)[0]['items'][0]['image_url'])->toBe('');
+    expect(activityImageTestHome($app)[0]['items'][0]['image_url'])->toBe('');
 });
 
 it('leaves image_url empty when the activity in res no longer exists', function () {
-    $app = appWithConfigHome(['HOME' => [activitiesBox([activityItem('missing-'.uniqid())])]]);
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([activityImageTestItem('missing-'.uniqid())])]]);
 
-    expect(homeOf($app)[0]['items'][0]['image_url'])->toBe('');
+    expect(activityImageTestHome($app)[0]['items'][0]['image_url'])->toBe('');
 });
 
 it('skips items whose res is not a string', function () {
     App::factory()->createQuietly();
-    activityWithImage();
+    activityImageTestActivity();
     $item = ['title' => ['it' => 'Senza res'], 'res' => null, 'image_url' => ''];
-    $app = appWithConfigHome(['HOME' => [activitiesBox([$item])]]);
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([$item])]]);
 
-    expect(homeOf($app)[0]['items'][0])->toBe($item);
+    expect(activityImageTestHome($app)[0]['items'][0])->toBe($item);
 });
 
 it('does not touch poi_types items', function () {
     App::factory()->createQuietly();
-    [$activity] = activityWithImage();
+    [$activity] = activityImageTestActivity();
     // Stesso identifier dell'attività, ma in un carosello dei tipi di POI: resta senza immagine.
-    $item = activityItem($activity->identifier);
-    $app = appWithConfigHome(['HOME' => [activitiesBox([$item], 'poi_types')]]);
+    $item = activityImageTestItem($activity->identifier);
+    $app = activityImageTestApp(['HOME' => [activityImageTestBox([$item], 'poi_types')]]);
 
-    expect(homeOf($app)[0]['items'][0])->toBe($item);
+    expect(activityImageTestHome($app)[0]['items'][0])->toBe($item);
 });
 
 it('keeps the horizontal_scroll box keys unchanged', function () {
     App::factory()->createQuietly();
-    [$activity] = activityWithImage();
-    $box = activitiesBox([activityItem($activity->identifier)]);
-    $app = appWithConfigHome(['HOME' => [$box]]);
+    [$activity] = activityImageTestActivity();
+    $box = activityImageTestBox([activityImageTestItem($activity->identifier)]);
+    $app = activityImageTestApp(['HOME' => [$box]]);
 
-    $out = homeOf($app)[0];
+    $out = activityImageTestHome($app)[0];
 
     expect(array_keys($out))->toBe(array_keys($box))
         ->and(array_keys($out['items'][0]))->toBe(array_keys($box['items'][0]));
 });
 
 it('returns config_home unchanged when HOME or items have an unexpected shape', function (array|string $home) {
-    $app = appWithConfigHome($home);
+    $app = activityImageTestApp($home);
 
     // Niente `not->toThrow(Throwable::class)`: con un'interfaccia Pest controlla solo che il
     // messaggio contenga «Throwable», e la negazione passa anche quando la closure lancia.
@@ -161,3 +161,7 @@ it('returns config_home unchanged when HOME or items have an unexpected shape', 
     'box non array' => [['HOME' => ['x']]],
     'config_home non JSON' => ['non json'],
 ]);
+
+it('names the 400x200 thumbnail conversion in one place', function () {
+    expect(MediaService::make()->thumbnailConversionName())->toBe('thumbnail_400_200');
+});
