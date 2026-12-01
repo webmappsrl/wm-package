@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -89,12 +90,35 @@ it('elenca cosa manca e lascia il fascicolo in compilazione', function () {
 it('tiene separati i campi mancanti dagli allegati mancanti', function () {
     $application = TrailApplication::factory()->complete()->create();
     $application->writeApiData([]);
-    $application->clearMediaCollection('photos');
+    $application->clearMediaCollection('photo_1');
 
     confirmApplication($application)
         ->assertStatus(422)
         ->assertJsonPath('missing.fields', TrailApplication::requiredApiFields())
-        ->assertJsonPath('missing.attachments', ['photos']);
+        ->assertJsonPath('missing.attachments', ['photo_1']);
+});
+
+it('non conferma se manca la prima fotografia, anche con le altre caricate', function () {
+    // photo_1 e' l'unica obbligatoria: una domanda con le altre quattro e
+    // senza la prima non e' completa (oc:9063).
+    $application = TrailApplication::factory()->complete()->create();
+    $application->clearMediaCollection('photo_1');
+    $application->addMedia(UploadedFile::fake()->image('seconda.jpg'))->toMediaCollection('photo_2');
+    $application->addMedia(UploadedFile::fake()->image('terza.jpg'))->toMediaCollection('photo_3');
+
+    confirmApplication($application)
+        ->assertStatus(422)
+        ->assertJsonPath('missing.attachments', ['photo_1']);
+});
+
+it('conferma con la sola prima fotografia', function () {
+    // Le altre quattro collection sono facoltative, come le autorizzazioni.
+    $application = TrailApplication::factory()->complete()->create();
+
+    expect($application->getMedia('photo_2'))->toHaveCount(0);
+
+    confirmApplication($application)->assertOk();
+    expect($application->refresh()->status)->toBe(TrailApplicationStatus::UnderReview);
 });
 
 it('alla seconda conferma risponde 200 e dice che era gia confermata', function () {
@@ -155,4 +179,15 @@ it('risponde allo stesso modo su una domanda d ufficio e su un identificatore in
 
     // Una domanda d'ufficio non si trasmette dal canale.
     expect($office->refresh()->status)->toBe(TrailApplicationStatus::UnderCompilation);
+});
+
+it('elenca i valori non ammessi accanto a cio che manca', function () {
+    $application = TrailApplication::factory()->complete()->create();
+    $application->mergeApiData(['distance' => -5]);
+
+    $response = confirmApplication($application)->assertUnprocessable();
+
+    expect($response->json('invalid'))->toHaveKey('distance')
+        ->and($response->json('missing.fields'))->toBe([])
+        ->and($response->json('missing.attachments'))->toBe([]);
 });

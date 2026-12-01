@@ -69,8 +69,12 @@ class ShowApplicationController extends Controller
      *   confermata: si possono caricare gli allegati.
      * - `under_review` — confermata e in istruttoria.
      * - `approved` — approvata: `code` porta il numero del sentiero.
-     * - `rejected` — respinta: `rejection_reason` porta il motivo scritto
+     * - `rejected` — respinta: `closure_reason` porta il motivo scritto
      *   dall'operatore.
+     * - `cancelled` — annullata da chi l'aveva presentata, prima della
+     *   trasmissione: `closure_reason` porta il motivo, se è stato dato. È uno
+     *   stato **terminale** e non si riapre, e il numero che la domanda aveva
+     *   prenotato è tornato disponibile.
      *
      * ### Il numero del sentiero
      *
@@ -116,7 +120,7 @@ class ShowApplicationController extends Controller
         [$demData, $needsDem] = $this->demOutcome($application);
 
         /**
-         * Lo stato della domanda. `code` e `rejection_reason` ci sono sempre, e sono `null` finché la
+         * Lo stato della domanda. `code` e `closure_reason` ci sono sempre, e sono `null` finché la
          * domanda non è rispettivamente approvata o respinta.
          */
         return response()->json([
@@ -127,17 +131,19 @@ class ShowApplicationController extends Controller
              */
             'id' => $application->getKey(),
             /**
-             * Il modulo inviato con la creazione, così come il Catasto l'ha registrato: le stesse
-             * chiavi dei parametri della creazione, `name` compreso, con i valori inviati. I campi
-             * strutturati tornano decodificati. Non cambia dopo la creazione.
+             * Il modulo dichiarato, così come il Catasto l'ha registrato: le stesse chiavi dei
+             * parametri della creazione, `name` compreso, con i valori inviati. I campi
+             * strutturati tornano decodificati. Cambia a ogni modifica finché la domanda è in
+             * compilazione; dalla trasmissione in poi non cambia più.
              *
              * @var array<string, mixed>
              */
             'submitted_data' => $this->submittedData($application),
             /**
              * Quanti file ci sono in ciascuna `collection` della chiamata di caricamento degli
-             * allegati: `report`, `trail_data_sheet`, `authorizations`, `maintenance_plan`, `photos`.
-             * `0` vuol dire che l'allegato manca. Le fotografie vanno da 0 a 5, gli altri da 0 a 1.
+             * allegati: `report`, `trail_data_sheet`, `authorizations`, `maintenance_plan` e le
+             * cinque fotografie `photo_1` … `photo_5`. Ogni valore è `0` o `1`, perché ogni
+             * collection tiene un file solo: `0` vuol dire che quell'allegato manca.
              *
              * @var array<string, int>
              */
@@ -145,18 +151,47 @@ class ShowApplicationController extends Controller
             /**
              * A che punto è la domanda. `under_compilation`: creata, non ancora confermata.
              * `under_review`: confermata e in istruttoria. `approved`: approvata, e `code` porta il
-             * numero del sentiero. `rejected`: respinta, e `rejection_reason` porta il motivo.
+             * numero del sentiero. `rejected`: respinta, e `closure_reason` porta il motivo.
+             * `cancelled`: annullata prima della trasmissione da chi l'aveva presentata, stato
+             * terminale da cui non si torna indietro.
              *
-             * @var 'under_compilation'|'under_review'|'approved'|'rejected'
+             * @var 'under_compilation'|'under_review'|'approved'|'rejected'|'cancelled'
              */
             'status' => $application->status->value,
             /**
-             * I dati tecnici calcolati dal tracciato: `distance` in chilometri, dislivelli e quote in
-             * metri, `duration_forward` e `duration_backward` in minuti interi. È `null` finché il
-             * calcolo non c'è: con `dem_status` `processing` arriverà, con `computed` non arriverà
-             * (tracciato assente o non valido).
+             * I dati tecnici calcolati dal tracciato, campo per campo. Le lunghezze sono in
+             * **chilometri** (`distance`), le quote e i dislivelli in **metri** (`ascent`,
+             * `descent`, `ele_min`, `ele_max`, `ele_from`, `ele_to`) e le durate in **minuti
+             * interi**.
              *
-             * @var array<string, mixed>|null
+             * `duration_forward` e `duration_backward` sono le durate a piedi, ripetute anche
+             * sotto `duration_forward_hiking` e `duration_backward_hiking`; le due `_bike` sono
+             * le stesse tratte in bicicletta. `round_trip` dice se il tracciato torna al punto
+             * di partenza.
+             *
+             * **Ogni campo può essere `null` da solo**: il servizio di calcolo restituisce ciò
+             * che riesce a determinare, e un campo mancante non è un errore.
+             *
+             * L'oggetto intero è `null` finché il calcolo non c'è: con `dem_status`
+             * `processing` arriverà, con `computed` non arriverà (tracciato assente o non
+             * valido). Con un tracciato sostituito i dati ripartono da capo.
+             *
+             * @var array{
+             *     distance: float|null,
+             *     ascent: int|null,
+             *     descent: int|null,
+             *     ele_min: int|null,
+             *     ele_max: int|null,
+             *     ele_from: int|null,
+             *     ele_to: int|null,
+             *     duration_forward: int|null,
+             *     duration_backward: int|null,
+             *     duration_forward_hiking: int|null,
+             *     duration_backward_hiking: int|null,
+             *     duration_forward_bike: int|null,
+             *     duration_backward_bike: int|null,
+             *     round_trip: bool|null
+             * }|null
              */
             'dem_data' => $demData,
             /**
@@ -177,14 +212,68 @@ class ShowApplicationController extends Controller
              */
             'code' => $this->approvedCode($application),
             /**
-             * Il motivo del respingimento, scritto dall'operatore che ha istruito la domanda. **È
-             * `null` in ogni stato diverso da `rejected`, e non è un errore**: una domanda non
-             * respinta non ha un motivo. Con `status` `rejected` è sempre valorizzato.
+             * La decisione presa da Forestas in approvazione, distinta da `submitted_data`, che
+             * resta la proposta inviata con la creazione: le due possono differire, per esempio
+             * nell'attività primaria. **È `null` in ogni stato diverso da `approved`, e non è un
+             * errore**: finché la domanda non è approvata nessuna decisione è definitiva. È `null`
+             * anche per una domanda approvata prima che la decisione venisse registrata: in quel
+             * caso il dato non esiste, e `submitted_data` resta l'unico riferimento. Con `status`
+             * `approved` e la decisione registrata è sempre un oggetto con quattro chiavi, più le
+             * classificazioni che questo Catasto registra sul sentiero — qui `validation_status` e
+             * `walkability_status`. Le quattro:
+             * `activities`, l'elenco degli identifier delle attività confermate; `difficulty`, la
+             * mappa dall'identifier della famiglia di difficoltà (per esempio `hiking-difficulty`)
+             * al livello scelto (per esempio `E`); `primary_activity`, l'identifier dell'attività
+             * primaria; `approved_at`, il momento dell'approvazione in ISO 8601 con offset (per
+             * esempio `2026-11-24T10:15:00+00:00`). Una domanda approvata senza scelte ha
+             * `activities` vuoto, `difficulty` vuoto (`{}`) e `primary_activity` a `null`: è una
+             * decisione presa, non un dato mancante.
+             *
+             * I due stati li decide il Catasto, non chi presenta la domanda, e appartengono al
+             * sentiero nato dall'approvazione: per questo stanno qui e non in `submitted_data`.
+             * Viaggiano come identifier, e il numero in fondo è il valore-indicatore della scala.
+             * Sono `null` se il sentiero non porta ancora quella classificazione.
+             *
+             * **Stato di accatastamento** (`validation_status`)
+             *
+             * | Identificativo | Etichetta |
+             * |---|---|
+             * | `validation-status-0` | Non ancora catalogato |
+             * | `validation-status-1` | In fase di accreditamento — primo accatastamento |
+             * | `validation-status-2` | In fase di controllo, prima validazione o revisione |
+             * | `validation-status-3` | Accreditamento parziale (verifiche documentali parziali) |
+             * | `validation-status-4` | Iter di accatastamento completato (inserito nel catasto regionale) |
+             * | `validation-status-5` | Tracciato validato tappa per tappa |
+             * | `validation-status-6` | Tracciato completo e gestito |
+             *
+             * **Livello di percorribilità** (`walkability_status`)
+             *
+             * | Identificativo | Etichetta |
+             * |---|---|
+             * | `walkability-status-0` | Non percorribile |
+             * | `walkability-status-1` | Non verificato (percorribilità sconosciuta o non attestabile) |
+             * | `walkability-status-2` | Verifiche necessarie o in corso |
+             * | `walkability-status-3` | Parzialmente percorribile / in manutenzione |
+             * | `walkability-status-4` | Tracciato percorribile |
+             * | `walkability-status-5` | Tracciato controllato |
+             *
+             * @var array{activities: list<string>, difficulty: array<string, string>, primary_activity: string|null, approved_at: string, validation_status: string|null, walkability_status: string|null}|null
+             */
+            'approved_data' => $this->approvedData($application),
+            /**
+             * Perché la domanda si è chiusa. Con `status` `rejected` è il motivo del respingimento,
+             * scritto dall'operatore che ha istruito la domanda, ed è sempre valorizzato. Con
+             * `cancelled` è il motivo dell'annullamento, che chi annulla può non aver dato: lì può
+             * essere `null`. **In ogni altro stato è `null`, e non è un errore**: una domanda
+             * aperta non ha un motivo di chiusura.
              *
              * @var string|null
              */
-            'rejection_reason' => $application->status === TrailApplicationStatus::Rejected
-                ? $application->rejection_reason
+            'closure_reason' => in_array($application->status, [
+                TrailApplicationStatus::Rejected,
+                TrailApplicationStatus::Cancelled,
+            ], true)
+                ? $application->closure_reason
                 : null,
         ]);
     }
@@ -235,6 +324,82 @@ class ShowApplicationController extends Controller
         }
 
         return $application->activeCode?->code;
+    }
+
+    /**
+     * La decisione presa in approvazione, solo a domanda approvata.
+     *
+     * Si legge da un modello riletto: `approve()` aggiorna le `properties`
+     * nel database ma non sull'istanza che il chiamante ha in mano. Le
+     * istanze approvate prima di oc:9038 non hanno le chiavi: senza
+     * `approved_at` non c'e' una decisione registrata e si risponde `null`.
+     * Una decisione senza scelte (liste vuote, primaria `null`) invece c'e'
+     * ed e' restituita. `difficulty` vuoto esce come oggetto, non come `[]`.
+     *
+     * @return array{activities: list<string>, difficulty: array<string, string>|object, primary_activity: string|null, approved_at: string}|null
+     */
+    protected function approvedData(TrailApplication $application): ?array
+    {
+        if ($application->status !== TrailApplicationStatus::Approved) {
+            return null;
+        }
+
+        $properties = $application->fresh()->properties ?? [];
+        $approvedAt = $properties['approved_at'] ?? null;
+
+        if ($approvedAt === null) {
+            return null;
+        }
+
+        $difficulty = (array) ($properties['approved_difficulty'] ?? []);
+
+        return [
+            'activities' => array_values((array) ($properties['approved_activities'] ?? [])),
+            'difficulty' => $difficulty === [] ? (object) [] : $difficulty,
+            'primary_activity' => $properties['approved_primary_activity'] ?? null,
+            'approved_at' => $approvedAt,
+        ] + $this->trackTaxonomies($application);
+    }
+
+    /**
+     * Le classificazioni del sentiero nato dalla domanda, chiave della
+     * risposta => identifier del termine.
+     *
+     * Quali siano lo dice la configurazione del Catasto
+     * (`trail_registry.api.track_taxonomies`) e non questo codice: il package
+     * installa la percorribilita' ma non sa nulla, per esempio, dello stato di
+     * accatastamento, che su forestas e' una famiglia dichiarata li'. Con la
+     * chiave vuota — il default — non si aggiunge niente.
+     *
+     * Il sentiero si raggiunge dal registro dei codici, che tiene tutti e due i
+     * capi del legame (`trail_application_id` e `ec_track_id`) ed e' lo stesso
+     * codice da cui esce il numero del sentiero poco sopra. Non si cerca per
+     * `properties->trail_application_id` del sentiero — che pure l'approvazione
+     * scrive — perche' sarebbe una query su una chiave JSON senza indice a ogni
+     * lettura della domanda.
+     *
+     * Un sentiero che non c'e', o che quella classificazione non ce l'ha, da'
+     * `null`: la chiave e' sempre presente, cosi' chi legge non deve
+     * distinguere «assente» da «non classificato», e la lettura non fallisce
+     * su una domanda approvata prima che questo legame esistesse.
+     *
+     * @return array<string, string|null>
+     */
+    protected function trackTaxonomies(TrailApplication $application): array
+    {
+        /** @var array<string, string> $families */
+        $families = (array) config('wm-package.features.trail_registry.api.track_taxonomies', []);
+
+        if ($families === []) {
+            return [];
+        }
+
+        $track = $application->activeCode?->ecTrack;
+
+        return array_map(
+            fn (string $identifier): ?string => $track?->term($identifier)?->identifier,
+            $families,
+        );
     }
 
     /**

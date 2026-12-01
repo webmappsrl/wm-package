@@ -153,13 +153,27 @@ class TrailApplication extends AbstractGeometryResource
     {
         $fields = $this->summaryFields($request);
 
-        // Solo sulle respinte, e in sola lettura: la scrive l'azione «Respingi»
-        // e un'istanza respinta non si modifica (oc:8567). Non in
+        // Il riferimento con cui lo sportello che ha consegnato la domanda la
+        // chiama a casa propria: e' l'aggancio dell'operatore alla pratica di
+        // la'. In sola lettura, perche' lo scrive chi consegna e cambiarlo
+        // qui spezzerebbe il legame fra i due fascicoli; e solo nel
+        // dettaglio, perche' le colonne dell'elenco sono sei e sono state
+        // scelte una per una (oc:8571).
+        $fields[] = Text::make(__('External reference'), 'reference')
+            ->onlyOnDetail();
+
+        // Solo sulle istanze chiuse, e in sola lettura: la scrive l'azione
+        // «Respingi» o il canale che annulla, e un'istanza chiusa non si
+        // modifica (oc:8567, oc:9062). Su un'annullata e' l'unico posto in cui
+        // l'operatore legge perche' lo sportello l'ha chiusa. Non in
         // summaryFields(), che alimenta anche l'index.
-        $fields[] = Textarea::make(__('Rejection reason'), 'rejection_reason')
+        $fields[] = Textarea::make(__('Closure reason'), 'closure_reason')
             ->onlyOnDetail()
             ->alwaysShow()
-            ->canSee(fn () => $this->resource->status === TrailApplicationStatus::Rejected);
+            ->canSee(fn () => in_array($this->resource->status, [
+                TrailApplicationStatus::Rejected,
+                TrailApplicationStatus::Cancelled,
+            ], true));
 
         // Il DEM manca se il job alla creazione e' fallito o se la geometria
         // e' senza quote: lo si rilancia qui, e solo dove serve (oc:8571, oc:8660).
@@ -252,8 +266,15 @@ class TrailApplication extends AbstractGeometryResource
             TrailApplicationModel::TRAIL_DATA_SHEET_COLLECTION => __('Trail data sheet'),
             TrailApplicationModel::AUTHORIZATIONS_COLLECTION => __('Authorizations'),
             TrailApplicationModel::MAINTENANCE_PLAN_COLLECTION => __('Maintenance plan'),
-            TrailApplicationModel::PHOTOS_COLLECTION => __('Photographs'),
         ];
+
+        // Le cinque fotografie sono voci distinte e numerate: cosi' chi
+        // istruisce la domanda sa quale far ricaricare al SUS, che la
+        // sostituisce rimandandola sulla sua collection (oc:9063). Il numero
+        // viene dalla posizione nell'elenco, per non riscrivere i nomi.
+        foreach (TrailApplicationModel::PHOTO_COLLECTIONS as $index => $collection) {
+            $collections[$collection] = __('Photograph :number', ['number' => $index + 1]);
+        }
 
         $fields = [];
 

@@ -7,12 +7,9 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Wm\WmPackage\Models\Abstracts\MultiLineString;
 use Wm\WmPackage\Models\User;
-use Wm\WmPackage\Services\Models\UgcMediaHashService;
 use Wm\WmPackage\TrailRegistry\Database\Factories\TrailApplicationFactory;
 use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
 use Wm\WmPackage\TrailRegistry\Enums\TrailCodeStatus;
@@ -50,7 +47,8 @@ use Wm\WmPackage\TrailRegistry\TrailRegistryClasses;
  * @property TrailApplicationStatus $status
  * @property string|null $name
  * @property array<string, mixed>|null $api_data
- * @property string|null $rejection_reason
+ * @property array<string, mixed>|null $properties
+ * @property string|null $closure_reason
  * @property Carbon|null $updated_at
  * @property-read User $user
  * @property-read Collection<int, TrailRegistryCode> $codes
@@ -81,11 +79,44 @@ class TrailApplication extends MultiLineString
 
     public const TRAIL_DATA_SHEET_COLLECTION = 'trail_data_sheet';
 
-    public const PHOTOS_COLLECTION = 'photos';
-
     public const AUTHORIZATIONS_COLLECTION = 'authorizations';
 
     public const MAINTENANCE_PLAN_COLLECTION = 'maintenance_plan';
+
+    /**
+     * La documentazione fotografica (campo 70) ne ammette da una a cinque, e
+     * sono cinque posti distinti invece di una galleria: cosi' il SUS sostituisce
+     * una fotografia venuta male rimandandola sulla sua collection, come fa con
+     * ogni altro allegato, e il limite di cinque e' un fatto della struttura
+     * invece di una regola da far rispettare (oc:9063).
+     *
+     * I posti non sono una sequenza con un significato: `photo_1` e' obbligatoria
+     * perche' il format ne pretende almeno una, le altre quattro sono facoltative.
+     */
+    public const PHOTO_1_COLLECTION = 'photo_1';
+
+    public const PHOTO_2_COLLECTION = 'photo_2';
+
+    public const PHOTO_3_COLLECTION = 'photo_3';
+
+    public const PHOTO_4_COLLECTION = 'photo_4';
+
+    public const PHOTO_5_COLLECTION = 'photo_5';
+
+    /**
+     * L'unico punto in cui i cinque nomi si scrivono: ogni altro elenco lo
+     * distende con `...self::PHOTO_COLLECTIONS`. Scriverli a mano altrove
+     * significa poter dimenticarne uno, e in
+     * `COLLECTIONS_NOT_COPIED_ON_APPROVAL` una dimenticanza pubblica una
+     * fotografia dell'istruttoria sul sentiero, senza possibilita' di disfarla.
+     */
+    public const PHOTO_COLLECTIONS = [
+        self::PHOTO_1_COLLECTION,
+        self::PHOTO_2_COLLECTION,
+        self::PHOTO_3_COLLECTION,
+        self::PHOTO_4_COLLECTION,
+        self::PHOTO_5_COLLECTION,
+    ];
 
     /**
      * Gli allegati dell'istanza non passano sul sentiero all'approvazione:
@@ -101,14 +132,14 @@ class TrailApplication extends MultiLineString
     public const COLLECTIONS_NOT_COPIED_ON_APPROVAL = [
         self::REPORT_COLLECTION,
         self::TRAIL_DATA_SHEET_COLLECTION,
-        self::PHOTOS_COLLECTION,
         self::AUTHORIZATIONS_COLLECTION,
         self::MAINTENANCE_PLAN_COLLECTION,
+        ...self::PHOTO_COLLECTIONS,
     ];
 
     /**
      * Le collection che tengono un documento solo: un reinvio lo sostituisce.
-     * La galleria fotografica non e' qui perche' ne contiene da una a cinque.
+     * Ci sono anche le cinque fotografie, che da oc:9063 non fanno eccezione.
      */
     public const SINGLE_FILE_COLLECTIONS = [
         self::ORIGINAL_GEOMETRY_COLLECTION,
@@ -116,6 +147,7 @@ class TrailApplication extends MultiLineString
         self::TRAIL_DATA_SHEET_COLLECTION,
         self::AUTHORIZATIONS_COLLECTION,
         self::MAINTENANCE_PLAN_COLLECTION,
+        ...self::PHOTO_COLLECTIONS,
     ];
 
     protected $fillable = [
@@ -123,9 +155,10 @@ class TrailApplication extends MultiLineString
         'source',
         'status',
         'name',
+        'reference',
         'geometry',
         'properties',
-        'rejection_reason',
+        'closure_reason',
     ];
 
     protected $casts = [
@@ -169,52 +202,14 @@ class TrailApplication extends MultiLineString
     {
         parent::registerMediaCollections();
 
+        // Le fotografie sono qui dentro: cinque collection a file singolo, come
+        // ogni altro allegato. Un reinvio sostituisce, quindi il retry dopo un
+        // timeout e' innocuo senza bisogno di riconoscere il contenuto, e le
+        // fotografie non possono essere piu' di cinque perche' i posti sono
+        // cinque (oc:9063).
         foreach (self::SINGLE_FILE_COLLECTIONS as $collection) {
             $this->addMediaCollection($collection)->singleFile();
         }
-
-        // La documentazione fotografica (campo 70) ne ammette da una a cinque,
-        // quindi niente singleFile(): dai reinvii si difende deduplicando sul
-        // contenuto con UgcMediaHashService, e il limite di cinque si conta
-        // dopo la deduplicazione, altrimenti conterebbe i retry di rete invece
-        // delle fotografie (oc:8960).
-        $this->addMediaCollection(self::PHOTOS_COLLECTION);
-    }
-
-    /**
-     * Aggiunge una fotografia del rilievo, se gia' non c'e'.
-     *
-     * Le fotografie arrivano in chiamate separate: se una va in timeout e il
-     * client la ripete, gli stessi byte arriverebbero due volte e diventerebbero
-     * due fotografie, mangiandosi il limite di cinque. Il confronto e' sul
-     * contenuto, con UgcMediaHashService, come fa gia' lo store UGC per i retry
-     * dell'app (oc:8718): il nome non conta, perche' chi ripete una chiamata
-     * spesso lo cambia — l'app UGC manda nomi posizionali.
-     *
-     * L'hash finisce nei custom_properties, cosi' il confronto successivo non
-     * deve riaprire il file dal disco.
-     *
-     * @param  UploadedFile|string  $file  il file caricato, o il suo percorso
-     * @return Media la fotografia gia' presente, o quella appena aggiunta
-     */
-    public function addPhoto(UploadedFile|string $file): Media
-    {
-        $hashes = UgcMediaHashService::make();
-        $hash = $hashes->hashOfFile($file instanceof UploadedFile ? $file->getRealPath() : $file);
-
-        // La relazione va riletta: senza, una fotografia aggiunta un attimo
-        // prima sulla stessa istanza non comparirebbe nel confronto, e il
-        // reinvio passerebbe.
-        $this->load('media');
-
-        $presente = $hashes->findByContent($this, $hash, self::PHOTOS_COLLECTION);
-        if ($presente !== null) {
-            return $presente;
-        }
-
-        return $this->addMedia($file)
-            ->withCustomProperties([UgcMediaHashService::HASH_PROPERTY => $hash])
-            ->toMediaCollection(self::PHOTOS_COLLECTION);
     }
 
     /**
@@ -223,13 +218,14 @@ class TrailApplication extends MultiLineString
      * E' una colonna e non una chiave dentro `properties` perche'
      * GeoJsonService::getModelAsGeojson riversa `properties` per intero nella
      * Feature, e quella Feature viaggia verso il servizio DEM e verso il
-     * sentiero pubblicato: e-mail, nomi, codici fiscali e partite IVA
+     * sentiero pubblicato: e-mail e nomi delle persone indicate come soggetti
      * uscirebbero da ogni strada che serializza l'istanza, e starebbe a chi
      * scrive quella strada ricordarsene. Fuori da `properties` non ci sono
      * strade da ricordare.
      *
-     * Non e' fillable: si scrive solo con writeApiData(), una volta sola alla
-     * creazione, e nessuna interfaccia lo modifica (oc:8960).
+     * Non e' fillable: si scrive solo con writeApiData() e mergeApiData(),
+     * dal canale e finche' la domanda e' in compilazione. Nessuna interfaccia
+     * dell'ufficio lo modifica (oc:8960).
      */
     public const API_DATA_COLUMN = 'api_data';
 
@@ -239,15 +235,19 @@ class TrailApplication extends MultiLineString
      *
      * L'elenco non vive piu' qui: lo dichiara `ApplicationSchema`, che lo
      * shard puo' ridefinire nel container. Ci sono solo i campi obbligatori
-     * incondizionatamente. Non ci sono quelli che dipendono dal valore di un
-     * altro campo (`soggetto_gestore_other`, `soggetto_rilevatore_other`,
-     * `soggetto_rilevatore_email`, `soggetto_manutentore_other`,
-     * `soggetto_manutentore_cf`, `soggetto_custode`): la loro
-     * obbligatorieta' non e' una proprieta' dell'istanza ma una regola di
-     * validazione della chiamata, e fra gli obbligatori terrebbero
-     * un'istanza per sempre lontana dalla conferma. Non c'e' nemmeno
-     * `difficulty` (37): il format ne valida la forma ma non ne chiede la
-     * presenza.
+     * incondizionatamente. Non c'e' `keeping_subjects` (58), perche' il
+     * custode e' facoltativo, ne' `difficulty` (37), di cui il format valida
+     * la forma senza chiederne la presenza.
+     *
+     * Attenzione: questo elenco dice quali campi devono *esserci*, non che
+     * forma abbiano. Una lista di soggetti non vuota ma con dentro oggetti
+     * malformati supera il controllo: la forma la governano le regole dello
+     * schema, applicate su ogni consegna.
+     *
+     * Dalla compilazione in piu' riprese questa obbligatorieta' **vale alla
+     * conferma**, non alla creazione: la domanda nasce con il minimo, e
+     * creazione e modifiche controllano la forma di cio' che hanno davanti,
+     * non la presenza di cio' che manca ancora.
      *
      * @return list<string>
      */
@@ -261,6 +261,10 @@ class TrailApplication extends MultiLineString
      * del tavolo tecnico lo dichiara facoltativo, contro la colonna formale del
      * foglio, e fra le due vale l'esito.
      *
+     * Delle fotografie c'e' solo la prima: il campo 70 ne pretende almeno una,
+     * e le altre quattro collection sono facoltative come le autorizzazioni
+     * (oc:9063).
+     *
      * @return list<string>
      */
     public static function requiredAttachments(): array
@@ -269,7 +273,7 @@ class TrailApplication extends MultiLineString
             self::REPORT_COLLECTION,             // 67
             self::ORIGINAL_GEOMETRY_COLLECTION,  // 68
             self::TRAIL_DATA_SHEET_COLLECTION,   // 69
-            self::PHOTOS_COLLECTION,             // 70
+            self::PHOTO_1_COLLECTION,            // 70
             self::MAINTENANCE_PLAN_COLLECTION,   // 72
         ];
     }
@@ -324,6 +328,33 @@ class TrailApplication extends MultiLineString
         // api_data vuoto.
         $this->setAttribute(self::API_DATA_COLUMN, $payload);
         $this->syncOriginalAttribute(self::API_DATA_COLUMN);
+    }
+
+    /**
+     * Fonde un payload parziale su quello gia' salvato.
+     *
+     * E' cio' che serve alla compilazione in piu' riprese: i campi che
+     * arrivano sostituiscono, quelli che non arrivano restano, quelli che la
+     * chiamata cancella spariscono. Gli elenchi si sostituiscono per intero,
+     * e cosi' anche `difficulty`, che e' un oggetto: la lettera di RFC 7396
+     * lo fonderebbe chiave per chiave, ma una difficolta' si dichiara tutta
+     * insieme, come le attivita' a cui si riferisce.
+     *
+     * La scrittura passa dallo stesso `writeApiData()`, quindi vale anche
+     * qui la ragione per cui non si tocca `updated_at`.
+     *
+     * @param  array<string, mixed>  $payload  i campi che arrivano
+     * @param  list<string>  $deleted  i campi da togliere
+     */
+    public function mergeApiData(array $payload, array $deleted = []): void
+    {
+        $merged = array_merge((array) ($this->api_data ?? []), $payload);
+
+        foreach ($deleted as $field) {
+            unset($merged[$field]);
+        }
+
+        $this->writeApiData($merged);
     }
 
     public function dispatchDem(): void

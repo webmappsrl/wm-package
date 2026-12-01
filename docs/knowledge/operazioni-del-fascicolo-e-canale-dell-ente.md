@@ -11,12 +11,19 @@ parti e il perché, che vale per chiunque monti il package.
 
 **Il package offre le operazioni del fascicolo. Lo shard ci monta sopra il canale del proprio ente.**
 
-Le operazioni sono quattro, e non hanno nulla di specifico di un ente: aprire una domanda
-(`StoreApplicationController`), aggiungerle un allegato (`StoreAttachmentController`), chiuderla
-quando è completa (`ConfirmApplicationController`) e leggerne lo stato (`ShowApplicationController`).
-Insieme a loro il package tiene lo schema dei campi, le Form Request che ne derivano, il calcolo dei
-dati tecnici alla creazione e le annotazioni Scramble dei quattro endpoint
-(`src/Http/Controllers/Api/TrailRegistry/`).
+Le operazioni sono cinque, e non hanno nulla di specifico di un ente: aprire una domanda
+(`StoreApplicationController`), modificarla finché è in compilazione (`PatchApplicationController`),
+aggiungerle un allegato (`StoreAttachmentController`), chiuderla quando è completa
+(`ConfirmApplicationController`) e leggerne lo stato (`ShowApplicationController`). Insieme a loro il
+package tiene lo schema dei campi, le Form Request che ne derivano, il calcolo dei dati tecnici e le
+annotazioni Scramble dei cinque endpoint (`src/Http/Controllers/Api/TrailRegistry/`).
+
+**Aprire e compilare sono due operazioni distinte, non una comoda e una alternativa.** L'apertura
+prende tre cose — il riferimento con cui chi consegna chiama la pratica a casa propria, il nome e il
+file del tracciato — e **rifiuta i campi del modulo**; il modulo si consegna con una o più
+modifiche. Così ogni chiamata ha un compito solo, e chi integra non sceglie fra due strade che
+farebbero la stessa cosa. L'obbligatorietà dichiarata dallo schema diventa il metro della chiusura:
+è lì che il fascicolo viene guardato tutto insieme.
 
 Il package **non registra nessuna rotta**. Lo shard decide, nelle proprie:
 
@@ -61,14 +68,23 @@ Tre cose da sapere se si ridefinisce:
 - **`version()` si alza a mano.** Restituisce una stringa fissa (`'1'`) e la creazione la scrive in
   `api_data` accanto al payload (`ApplicationSchema::VERSION_KEY`): è l'unico modo per sapere, mesi
   dopo, con quali regole una riga è stata accettata. Se cambia ciò che la consegna deve contenere o
-  come si valida e `version()` resta uguale, il dato perde il suo significato.
+  come si valida e `version()` resta uguale, il dato perde il suo significato. Vale però da quando
+  il contratto è in uso: finché il canale si costruisce non c'è niente da distinguere, e alzarla a
+  ogni ticket conta i ticket invece dei contratti (oc:9061).
 - **Le descrizioni degli endpoint non seguono lo schema.** I `#[BodyParameter]` dei controller
   descrivono i campi dello schema di default, con il numero di campo del format a cui rinviano. Uno
   schema ridefinito cambia la validazione ma non quelle descrizioni: chi lo ridefinisce deve
   estendere il controller e riscrivere le annotazioni, o la documentazione dirà il falso.
-- **Una chiave che lo schema non dichiara non viene rifiutata.** Si conserva com'è in `api_data`,
-  senza validarla: se l'ente aggiunge un campo al proprio modulo prima di noi, il dato arriva comunque
-  e non si perde in silenzio.
+- **Una chiave che lo schema non dichiara fa fallire la chiamata** (oc:9039). Non viene né ignorata
+  né conservata: la risposta è `422` e l'errore nomina la chiave. Vale al primo livello del payload,
+  dove il controllo sta in `StoreApplicationRequest::rejectUndeclaredKeys()`, e dentro i campi
+  strutturati, dove lo fa la Rule `OnlyAllowedKeys` (`src/Rules/`), che riceve le chiavi ammesse e
+  aggiunge un errore per ogni chiave di troppo, con il percorso che la nomina. I **valori** restano
+  invece alle regole dichiarate accanto: il perché è nel docblock della Rule.
+- **Il `name` e la `email` di un soggetto dichiarato `person` fanno fallire la chiamata**
+  (oc:9061). Non sono facoltativi: sono rifiutati con `422`, e con loro qualunque valore messo al
+  loro posto. Il rifiuto vale anche alla conferma, perché `invalidValues()` rilegge l'`api_data`
+  salvato con le stesse regole.
 
 ### Cosa fa il package, e va tenuto presente dallo shard
 
@@ -90,6 +106,10 @@ Tre cose da sapere se si ridefinisce:
 - **La traccia viaggia nella creazione**, non nell'upload: la collection `original_geometry` è
   esclusa dalle collection che `StoreAttachmentRequest` accetta. Da lì si ricava anche il profilo
   altimetrico, e ricaricarla a parte lascerebbe i dati tecnici della vecchia.
+- **Le fotografie del campo 70 sono cinque collection distinte**, `photo_1` … `photo_5`, una
+  fotografia ciascuna: il limite di cinque non è una regola che qualcuno fa rispettare, sono i
+  posti che esistono. Alla conferma serve la sola `photo_1`; le altre quattro sono facoltative
+  come le autorizzazioni.
 - **Le unità del payload** sono quelle del dominio, non quelle di un modulo: lunghezza in chilometri,
   tempi in minuti interi (vedi [dati-dem-e-valori-manuali.md](dati-dem-e-valori-manuali.md)). Se il
   modulo dell'ente chiede altro (metri, `ORE:MINUTI`) la divergenza si dichiara nella documentazione
@@ -99,6 +119,12 @@ Tre cose da sapere se si ridefinisce:
 
 ## Perché così
 
+- **Cinque collection invece di una galleria** (oc:9063): con una collection sola le fotografie si
+  potevano solo aggiungere, e chi ne aveva caricata una venuta male non poteva cambiarla. Cinque
+  posti a file singolo fanno arrivare la sostituzione dal meccanismo dei media, senza scrivere
+  codice, e insieme tolgono la deduplicazione per contenuto, il conteggio del limite e l'errore
+  della sesta fotografia. In cambio i cinque nomi tornano in più punti del model, e per questo
+  esistono in una costante sola.
 - **Il package offre le operazioni, lo shard il canale** (oc:8968): le operazioni sul fascicolo non
   hanno niente di specifico di un ente, mentre prefisso, client, middleware e pagina di
   documentazione sì. Messe nello shard, le operazioni andrebbero riscritte per il secondo ente;
@@ -117,8 +143,39 @@ Tre cose da sapere se si ridefinisce:
   legge. La conferma trasmette la domanda, e la transizione non si annulla: una chiamata che serve
   solo a sapere a che punto è una domanda non deve poterla trasmettere.
 
+- **Meglio un errore adesso che un campo sparito nel verbale** (oc:9039): finché il canale
+  conservava le chiavi che non conosceva, un nome di campo scritto male finiva in `api_data` senza
+  che nessuno se ne accorgesse, e il campo vero risultava mancante alla conferma. La tolleranza —
+  il principio di Postel, «accetta tutto ciò che riesci a interpretare» — serve a chi riceve da
+  molti mittenti che non controlla; qui il mittente è uno, il contratto è scritto e il dato ha
+  valore amministrativo, e vale il criterio opposto, quello che l'RFC 9413 raccomanda: segnalare
+  presto, perché la tolleranza consolida gli errori di chi implementa. Il momento per irrigidire è
+  mentre l'altra parte integra: dopo, ogni stretta rompe chi è già in esercizio.
+- **Una Rule per le chiavi, e non anche per i valori** (oc:9039): tenerle insieme sembrava più
+  ordinato, ma avrebbe reso l'elenco dei valori invisibile al generatore della documentazione, che
+  lo ricava da `in:`. Si sarebbe dovuto riscriverlo a mano nella descrizione: due posti per lo
+  stesso elenco, destinati a divergere.
+
+- **I dati personali di un soggetto privato non entrano nel canale** (oc:9061): per un soggetto
+  con `subject: person` il canale rifiuta `name` ed `email`. L'informazione che serve davvero —
+  che quel ruolo è coperto da un privato — la porta già `subject`, e chi deve risalire alla
+  persona lo fa dal portale di chi consegna, con il riferimento della domanda. Il vincolo non è
+  nostro: viene dal contratto dell'ente, che esclude la trasmissione di dati di persone fisiche.
+
 ## Come ci siamo arrivati
 
+- **La galleria `photos` con la deduplicazione per contenuto** (oc:8960, superata da oc:9063): una
+  collection sola, non a file singolo, che si difendeva dai reinvii confrontando lo sha256 del file
+  e contava il limite di cinque dopo la deduplicazione. Reggeva i retry di rete, ma rendeva
+  impossibile sostituire una fotografia: l'unica operazione era aggiungere.
+- **L'identificativo del singolo file e una chiamata per cancellarlo** (oc:9063, scartata): avrebbe
+  introdotto nel canale una `DELETE` che nessun altro allegato ha, e avrebbe esposto al SUS un
+  identificativo interno.
+- **Una collection sola con la posizione scritta in ogni file** (oc:9063, scartata): i cinque nomi
+  sarebbero rimasti solo nell'API. Scartata perché avrebbe richiesto di scrivere a mano tre cose
+  che con cinque collection non servono — cancellare il file che occupa quel posto prima di
+  scrivere il nuovo, contare i posti occupati per la lettura, validare che il numero stia fra 1 e
+  5 — e perché le posizioni dentro una collection vanno poi tenute stabili nel tempo.
 - **Lettura e conferma in una sola chiamata** (oc:8968, scartata): la conferma avrebbe
   restituito anche stato e dati tecnici, e lo sportello l'avrebbe richiamata per sapere a che punto
   era la domanda. Scartata perché la stessa chiamata trasmette la domanda, se completa, e la
@@ -130,3 +187,19 @@ Tre cose da sapere se si ridefinisce:
 - **La traccia caricabile anche come allegato** (oc:8968, scartata): `original_geometry` era fra le
   collection dell'upload. Scartata perché dalla traccia si ricavano i dati tecnici, e ricaricarla a
   parte avrebbe lasciato quelli della vecchia.
+- **Conservare le chiavi che non conosciamo** (oc:8968, superata da oc:9039): il canale depositava
+  in `api_data` qualunque chiave, anche non dichiarata, per non perdere un campo che il modulo
+  avesse aggiunto prima che lo schema lo prevedesse. Si è rovesciata quando è emerso che lo stesso
+  meccanismo accettava in silenzio un dato personale tolto apposta dal contratto: un codice fiscale
+  infilato in un oggetto sarebbe stato salvato senza che nessuno lo vedesse.
+- **Il segnaposto testuale al posto dei dati del privato** (oc:9061, scartata): era stato proposto
+  da chi riceve le domande di mandare una stringa convenzionale nei campi del privato, del tipo
+  «campo oscurato per motivi di privacy». Scartata perché una stringa magica va riconosciuta nel
+  codice, documentata e tenuta allineata fra le due parti per sempre, e porta esattamente
+  l'informazione che `subject` porta già da sé. Per il canale resta un valore come un altro, e
+  riceve lo stesso `422`.
+- **Nome ed e-mail soltanto facoltativi per i privati** (oc:9061, scartata): era la prima forma del
+  lavoro, simmetrica a come l'e-mail era già condizionata al tipo di soggetto. Scartata perché un
+  canale che *permette* di non mandare un dato personale non *impedisce* che arrivi: il vincolo
+  sarebbe rimasto affidato a cosa decide di mandare chi consegna, e un vincolo di quel tipo non è
+  un vincolo.

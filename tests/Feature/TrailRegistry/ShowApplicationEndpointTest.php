@@ -1,5 +1,6 @@
 <?php
 
+use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Bus;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Fields\ActionFields;
 use Wm\WmPackage\Http\Controllers\Api\TrailRegistry\ShowApplicationController;
 use Wm\WmPackage\Models\App;
+use Wm\WmPackage\Models\TaxonomyTerm;
 use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Tests\Feature\TrailRegistry\Support\ShardTrailApplication;
 use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
@@ -87,7 +89,7 @@ function applicationWithCode(TrailApplicationStatus $status, TrailCodeStatus $co
     $code->newQuery()->whereKey($code->getKey())->update(['status' => $codeStatus->value]);
     $application->newQuery()->whereKey($application->getKey())->update([
         'status' => $status->value,
-        'rejection_reason' => $rejectionReason,
+        'closure_reason' => $rejectionReason,
     ]);
 
     return $application->refresh();
@@ -101,8 +103,8 @@ it('legge una domanda in compilazione senza numero e senza motivo', function () 
         ->assertJsonPath('id', $application->getKey())
         ->assertJsonPath('status', 'under_compilation')
         ->assertJsonPath('code', null)
-        ->assertJsonPath('rejection_reason', null)
-        ->assertJsonStructure(['id', 'submitted_data', 'attachments', 'status', 'dem_data', 'dem_status', 'code', 'rejection_reason']);
+        ->assertJsonPath('closure_reason', null)
+        ->assertJsonStructure(['id', 'submitted_data', 'attachments', 'status', 'dem_data', 'dem_status', 'code', 'approved_data', 'closure_reason']);
 });
 
 it('restituisce i dati dichiarati come sono stati registrati, senza la versione dello schema', function () {
@@ -112,7 +114,7 @@ it('restituisce i dati dichiarati come sono stati registrati, senza la versione 
         'distance' => '12.5',
         'activities' => ['hiking', 'mtb'],
         'difficulty' => ['hiking' => 'EE'],
-        'soggetto_custode_presente' => false,
+        'keeping_subjects' => [],
         ApplicationSchema::VERSION_KEY => '1',
     ]);
 
@@ -126,33 +128,42 @@ it('restituisce i dati dichiarati come sono stati registrati, senza la versione 
                 'distance' => '12.5',
                 'activities' => ['hiking', 'mtb'],
                 'difficulty' => ['hiking' => 'EE'],
-                'soggetto_custode_presente' => false,
+                'keeping_subjects' => [],
             ],
             'attachments' => [
                 'report' => 0,
                 'trail_data_sheet' => 0,
                 'authorizations' => 0,
                 'maintenance_plan' => 0,
-                'photos' => 0,
+                'photo_1' => 0,
+                'photo_2' => 0,
+                'photo_3' => 0,
+                'photo_4' => 0,
+                'photo_5' => 0,
             ],
             'status' => 'under_review',
             'dem_data' => null,
             'dem_status' => 'computed',
             'code' => null,
-            'rejection_reason' => null,
+            'approved_data' => null,
+            'closure_reason' => null,
         ]);
 });
 
 it('conta gli allegati caricati per collection, con zero dove mancano', function () {
     $application = TrailApplication::factory()->create();
     $application->addMedia(UploadedFile::fake()->create('relazione.pdf', 10, 'application/pdf'))->toMediaCollection('report');
-    $application->addPhoto(UploadedFile::fake()->image('uno.jpg'));
-    $application->addPhoto(UploadedFile::fake()->image('due.jpg', 20, 20));
+    $application->addMedia(UploadedFile::fake()->image('uno.jpg'))->toMediaCollection('photo_1');
+    $application->addMedia(UploadedFile::fake()->image('due.jpg', 20, 20))->toMediaCollection('photo_2');
 
     showApplication($application)
         ->assertOk()
         ->assertJsonPath('attachments.report', 1)
-        ->assertJsonPath('attachments.photos', 2)
+        ->assertJsonPath('attachments.photo_1', 1)
+        ->assertJsonPath('attachments.photo_2', 1)
+        ->assertJsonPath('attachments.photo_3', 0)
+        ->assertJsonPath('attachments.photo_4', 0)
+        ->assertJsonPath('attachments.photo_5', 0)
         ->assertJsonPath('attachments.trail_data_sheet', 0)
         ->assertJsonPath('attachments.maintenance_plan', 0)
         ->assertJsonPath('attachments.authorizations', 0);
@@ -192,7 +203,7 @@ it('mostra il numero del sentiero a domanda approvata', function () {
         ->assertOk()
         ->assertJsonPath('status', 'approved')
         ->assertJsonPath('code', 'ZNUB500')
-        ->assertJsonPath('rejection_reason', null);
+        ->assertJsonPath('closure_reason', null);
 });
 
 it('mostra il motivo a domanda respinta, e nessun numero', function () {
@@ -201,7 +212,7 @@ it('mostra il motivo a domanda respinta, e nessun numero', function () {
     showApplication($application)
         ->assertOk()
         ->assertJsonPath('status', 'rejected')
-        ->assertJsonPath('rejection_reason', 'Tracciato sovrapposto al sentiero 105')
+        ->assertJsonPath('closure_reason', 'Tracciato sovrapposto al sentiero 105')
         ->assertJsonPath('code', null);
 });
 
@@ -210,7 +221,7 @@ it('non mostra un motivo rimasto scritto su una domanda che non e respinta', fun
     // istruttoria con il campo ancora valorizzato, non e' un esito.
     $application = applicationWithCode(TrailApplicationStatus::UnderReview, TrailCodeStatus::Reserved, 'Motivo di un esito precedente');
 
-    showApplication($application)->assertOk()->assertJsonPath('rejection_reason', null);
+    showApplication($application)->assertOk()->assertJsonPath('closure_reason', null);
 });
 
 // `dem_status` segue `needsDem()`, il criterio che decide se il calcolo viene
@@ -304,4 +315,263 @@ it('legge la domanda anche con la classe che lo shard ha configurato', function 
         ->assertOk()
         ->assertJsonPath('id', $application->getKey())
         ->assertJsonPath('status', 'under_compilation');
+});
+
+/**
+ * Una domanda approvata con l'action vera, poi con la decisione riscritta da
+ * SQL: sostituisce le scelte dell'operatore senza seminare le tassonomie.
+ * `approve()` non sincronizza le properties sull'istanza passata: si ricarica.
+ *
+ * @param  array<string, mixed>  $decision
+ */
+function approvedApplication(array $decision = []): TrailApplication
+{
+    $application = applicationWithCode(TrailApplicationStatus::UnderReview, TrailCodeStatus::Reserved);
+    (new ApproveTrailApplication)->handle(new ActionFields(collect(), collect()), collect([$application]));
+
+    if ($decision !== []) {
+        DB::update(
+            'UPDATE trail_applications SET properties = properties || ?::jsonb WHERE id = ?',
+            [json_encode($decision), $application->getKey()]
+        );
+    }
+
+    return $application->fresh();
+}
+
+it('restituisce la decisione accanto alla proposta', function () {
+    $application = approvedApplication([
+        'approved_activities' => ['hiking', 'mtb'],
+        'approved_difficulty' => ['hiking-difficulty' => 'E'],
+        'approved_primary_activity' => 'mtb',
+        'approved_at' => '2026-11-24T10:15:00+00:00',
+    ]);
+    $application->writeApiData([
+        'activities' => ['hiking'],
+        'primary_activity' => 'hiking',
+        ApplicationSchema::VERSION_KEY => '1',
+    ]);
+
+    showApplication($application)
+        ->assertOk()
+        ->assertJsonPath('submitted_data.primary_activity', 'hiking')
+        ->assertJsonPath('approved_data.primary_activity', 'mtb')
+        ->assertJsonPath('approved_data.activities', ['hiking', 'mtb'])
+        ->assertJsonPath('approved_data.difficulty', ['hiking-difficulty' => 'E'])
+        ->assertJsonPath('approved_data.approved_at', '2026-11-24T10:15:00+00:00');
+});
+
+/**
+ * Attacca al sentiero della domanda una classificazione, e restituisce l'identifier della
+ * famiglia e quello del termine.
+ *
+ * Gli identifier sono unici: un identifier fisso gia' presente fa scattare il controllo dei
+ * doppioni di `TaxonomyObserver`, e quali tassonomie esistano dipende dallo shard.
+ *
+ * @return array{0: string, 1: string}
+ */
+function classifyApplicationTrack(TrailApplication $application, string $prefix): array
+{
+    $track = $application->activeCode?->ecTrack;
+    expect($track)->not->toBeNull();
+
+    $family = TaxonomyTerm::create([
+        'identifier' => $prefix.'-'.uniqid(),
+        'name' => ['it' => 'Famiglia di prova'],
+    ]);
+    $term = TaxonomyTerm::create([
+        'identifier' => $prefix.'-term-'.uniqid(),
+        'parent_id' => $family->id,
+        'name' => ['it' => 'Termine di prova'],
+    ]);
+    $track->taxonomyTerms()->attach($term->id);
+
+    return [(string) $family->identifier, (string) $term->identifier];
+}
+
+it('restituisce le classificazioni del sentiero che il Catasto dichiara', function () {
+    $application = approvedApplication(['approved_at' => '2026-11-24T10:15:00+00:00']);
+
+    [$validationFamily, $validationTerm] = classifyApplicationTrack($application, 'validation');
+    [$walkabilityFamily, $walkabilityTerm] = classifyApplicationTrack($application, 'walkability');
+
+    config(['wm-package.features.trail_registry.api.track_taxonomies' => [
+        'validation_status' => $validationFamily,
+        'walkability_status' => $walkabilityFamily,
+    ]]);
+
+    showApplication($application->fresh())
+        ->assertOk()
+        ->assertJsonPath('approved_data.validation_status', $validationTerm)
+        ->assertJsonPath('approved_data.walkability_status', $walkabilityTerm);
+});
+
+it('restituisce null per una classificazione che il sentiero non ha', function () {
+    $application = approvedApplication(['approved_at' => '2026-11-24T10:15:00+00:00']);
+
+    config(['wm-package.features.trail_registry.api.track_taxonomies' => [
+        'validation_status' => 'una-famiglia-che-il-sentiero-non-porta',
+    ]]);
+
+    // La chiave c'e' lo stesso: chi legge non deve distinguere «assente» da «non classificato».
+    showApplication($application->fresh())
+        ->assertOk()
+        ->assertJsonPath('approved_data.validation_status', null)
+        ->assertJsonStructure(['approved_data' => ['validation_status']]);
+});
+
+it('non aggiunge classificazioni dove il Catasto non ne dichiara', function () {
+    $application = approvedApplication(['approved_at' => '2026-11-24T10:15:00+00:00']);
+
+    // E' il default del package: quali classificazioni esistano lo sa lo shard, non questo codice.
+    config(['wm-package.features.trail_registry.api.track_taxonomies' => []]);
+
+    $decision = showApplication($application->fresh())->assertOk()->json('approved_data');
+
+    expect(array_keys($decision))
+        ->toBe(['activities', 'difficulty', 'primary_activity', 'approved_at']);
+});
+
+it('non restituisce una decisione su una domanda non ancora approvata', function () {
+    $application = applicationWithCode(TrailApplicationStatus::UnderReview, TrailCodeStatus::Reserved);
+
+    showApplication($application)->assertOk()->assertJsonPath('approved_data', null);
+});
+
+it('non restituisce una decisione su una domanda respinta', function () {
+    $application = applicationWithCode(TrailApplicationStatus::Rejected, TrailCodeStatus::Released, 'Motivo');
+
+    showApplication($application)->assertOk()->assertJsonPath('approved_data', null);
+});
+
+it('restituisce una decisione senza scelte come decisione presa, con la difficolta come oggetto', function () {
+    $application = approvedApplication();
+
+    $response = showApplication($application)->assertOk();
+
+    $response->assertJsonPath('approved_data.activities', [])
+        ->assertJsonPath('approved_data.primary_activity', null);
+    expect($response->json('approved_data.approved_at'))->not->toBeNull()
+        ->and($response->getContent())->toContain('"difficulty":{}');
+});
+
+it('tollera una domanda approvata prima che la decisione venisse registrata', function () {
+    $application = approvedApplication();
+    DB::update(
+        "UPDATE trail_applications SET properties = properties - 'approved_activities' - 'approved_difficulty' - 'approved_primary_activity' - 'approved_at' WHERE id = ?",
+        [$application->getKey()]
+    );
+
+    showApplication($application)
+        ->assertOk()
+        ->assertJsonPath('status', 'approved')
+        ->assertJsonPath('approved_data', null);
+});
+
+/**
+ * Semina quanto serve alle scelte reali: le attivita' `hiking` e `mtb`, la
+ * famiglia della primaria e le due scale di difficolta'. Copia di
+ * `seedChoicesTaxonomy()` di ApproveTrailApplicationTest, con altro nome: le
+ * funzioni dei test sono globali e due definizioni uguali andrebbero in
+ * conflitto nella suite intera.
+ */
+function seedStatusChoicesTaxonomy(): void
+{
+    foreach (['hiking', 'mtb'] as $identifier) {
+        DB::table('taxonomy_activities')->insert([
+            'name' => json_encode(['it' => $identifier]),
+            'identifier' => $identifier,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    $families = [
+        'primary-activity' => ['hiking', 'mtb'],
+        'hiking-difficulty' => ['E', 'EE'],
+        'mtb-difficulty' => ['BC', 'OC'],
+    ];
+
+    foreach ($families as $family => $suffixes) {
+        $parentId = DB::table('taxonomy_terms')->insertGetId([
+            'identifier' => $family,
+            'name' => json_encode(['it' => $family]),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        foreach ($suffixes as $position => $suffix) {
+            DB::table('taxonomy_terms')->insert([
+                'identifier' => "{$family}-{$suffix}",
+                'name' => json_encode(['it' => $suffix]),
+                'parent_id' => $parentId,
+                'sort_order' => $position,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    }
+}
+
+it('legge dall endpoint la decisione scritta dall approvazione vera, con le sue chiavi', function () {
+    // Lega i nomi delle chiavi fra chi le scrive (TrailRegistryService) e chi
+    // le legge (l'endpoint): una rinomina da una parte sola rompe questo test.
+    Storage::fake('wmfe');
+    seedStatusChoicesTaxonomy();
+    $application = applicationWithCode(TrailApplicationStatus::UnderReview, TrailCodeStatus::Reserved);
+    $application->writeApiData(['activities' => ['hiking'], 'primary_activity' => 'hiking', ApplicationSchema::VERSION_KEY => '1']);
+
+    app(TrailRegistryService::class)->approve($application->fresh(), null, [
+        'activities' => ['hiking', 'mtb'],
+        'difficulty' => ['hiking-difficulty' => 'EE'],
+        'primary_activity' => 'mtb',
+    ]);
+
+    $response = showApplication($application)->assertOk();
+
+    $response->assertJsonPath('status', 'approved')
+        ->assertJsonPath('submitted_data.primary_activity', 'hiking')
+        ->assertJsonPath('approved_data.activities', ['hiking', 'mtb'])
+        ->assertJsonPath('approved_data.difficulty', ['hiking-difficulty' => 'EE'])
+        ->assertJsonPath('approved_data.primary_activity', 'mtb');
+    expect(Carbon::parse($response->json('approved_data.approved_at'))->isToday())->toBeTrue()
+        ->and($response->json('approved_data.approved_at'))->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/');
+});
+
+it('non restituisce la decisione se lo stato non e approvato, anche con le chiavi nelle properties', function (TrailApplicationStatus $status) {
+    $application = applicationWithCode($status, $status === TrailApplicationStatus::Rejected ? TrailCodeStatus::Released : TrailCodeStatus::Reserved);
+    DB::update(
+        'UPDATE trail_applications SET properties = properties || ?::jsonb WHERE id = ?',
+        [json_encode([
+            'approved_activities' => ['hiking'],
+            'approved_difficulty' => [],
+            'approved_primary_activity' => 'hiking',
+            'approved_at' => '2026-11-24T10:15:00+00:00',
+        ]), $application->getKey()]
+    );
+
+    showApplication($application)->assertOk()->assertJsonPath('approved_data', null);
+})->with([
+    'under_review' => TrailApplicationStatus::UnderReview,
+    'rejected' => TrailApplicationStatus::Rejected,
+]);
+
+it('restituisce lo stato annullato con la sua motivazione', function () {
+    $application = TrailApplication::factory()->cancelled()->create([
+        'closure_reason' => 'Ritirata dal richiedente',
+    ]);
+
+    showApplication($application)
+        ->assertOk()
+        ->assertJsonPath('status', 'cancelled')
+        ->assertJsonPath('closure_reason', 'Ritirata dal richiedente');
+});
+
+it('restituisce una domanda annullata senza motivazione con closure_reason nullo', function () {
+    $application = TrailApplication::factory()->cancelled()->create();
+
+    showApplication($application)
+        ->assertOk()
+        ->assertJsonPath('status', 'cancelled')
+        ->assertJsonPath('closure_reason', null);
 });

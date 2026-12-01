@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\TrailRegistry\Schema;
 
+use Wm\WmPackage\Rules\OnlyAllowedKeys;
 use Wm\WmPackage\TrailRegistry\Rules\DifficultyMatchesActivities;
 
 /**
@@ -35,6 +36,46 @@ class ApplicationSchema
     ];
 
     /**
+     * I dieci tematismi del campo 45, validati da Forestas il 23/11/2026.
+     * Il canale riceve gli identifier, mai le etichette: quelle le mostra il
+     * sistema di origine a chi compila, e la pagina delle API le riporta solo
+     * per far capire cosa significhi ciascun identifier.
+     */
+    /**
+     * Intervalli di plausibilita' dei campi numerici, `[min, max]`. Servono a
+     * scartare valori palesemente errati (un'unita' di misura sbagliata, un
+     * refuso) e non a fissare un'unita': quelle non sono ancora concordate,
+     * quindi i limiti sono larghi di proposito.
+     *
+     * Stanno qui e non nella richiesta perche' sono una proprieta' dei campi,
+     * e perche' li usano sia la consegna sia la conferma. Non sono dentro il
+     * trait che costruisce le regole: le costanti nei trait esistono solo da
+     * PHP 8.2, e il package dichiara `>8.1`.
+     *
+     * @var array<string, array{0: int, 1: int}>
+     */
+    public const PLAUSIBLE_RANGES = [
+        'distance' => [0, 1000],
+        'ascent' => [0, 20000],
+        'duration_forward' => [0, 10000],
+        'duration_backward' => [0, 10000],
+        'maintenance_frequency_months' => [1, 120],
+    ];
+
+    protected const THEMES = [
+        'history-archaeology',
+        'mining-geology',
+        'transhumance',
+        'spirituality',
+        'woods-forests',
+        'flora-fauna',
+        'waters',
+        'sea-coast',
+        'villages',
+        'rural-landscape',
+    ];
+
+    /**
      * Chiave, dentro `api_data`, che porta la versione dello schema con cui il
      * payload e' stato accettato. Il prefisso `_` la distingue da un campo del
      * modulo. Chi legge un payload per sapere con quali regole e' stato
@@ -43,9 +84,21 @@ class ApplicationSchema
     public const VERSION_KEY = '_schema_version';
 
     /**
-     * La versione dello schema. Si alza a mano quando cambia cio' che la
-     * consegna deve contenere o come si valida: il payload accettato porta
-     * con se' la versione che lo ha accettato.
+     * Le chiavi concordate di un soggetto. Scritte qui una volta: le regole
+     * annidate le usano per rifiutare tutto il resto, e la documentazione le
+     * nomina nella sezione dei soggetti.
+     */
+    public const SUBJECT_KEYS = ['name', 'email', 'subject'];
+
+    /**
+     * La versione dello schema, che il payload accettato porta con se'.
+     *
+     * Si alza quando il contratto e' in uso e serve distinguere un payload
+     * accettato con regole diverse da uno nuovo — non a ogni cambiamento delle
+     * regole. Finche' il canale si costruisce resta ferma: era salita a `2` con
+     * oc:9038 e a `3` con oc:9039, due bump in due ticket della stessa
+     * famiglia, su un canale che nessuno usava ancora, e li' contava i ticket
+     * invece di distinguere qualcosa (oc:9061).
      */
     public function version(): string
     {
@@ -64,10 +117,12 @@ class ApplicationSchema
     }
 
     /**
-     * I 27 campi nell'ordine del format; il numero in coda a ogni riga e' il
-     * suo numero di campo. Le select dichiarate senza `values` sono quelle il
-     * cui elenco non e' fissato per la Resource Nova: il campo e' gia' una
-     * select e i valori si aggiungono quando arrivano. `last_survey_date` si
+     * I 19 campi: quelli del format nel loro ordine, piu' `primary_activity`,
+     * che il format non numera; il numero in coda a ogni riga e' il suo numero
+     * di campo. Le select dichiarate senza `values` sono quelle il cui elenco
+     * non e' fissato per la Resource Nova: il campo e' gia' una select e i
+     * valori si aggiungono quando arrivano. Fa eccezione `primary_activity`,
+     * il cui elenco e' fissato da `ACTIVITIES`. `last_survey_date` si
      * valida come data ma si mostra come `text`: un formato di data
      * inatteso non deve impedire di leggere cosa e' arrivato.
      *
@@ -76,50 +131,53 @@ class ApplicationSchema
     public function fields(): array
     {
         return [
-            new ApplicationField('from', 'text', __('Start point'), null, true, ['required', 'string'], null), // 29
-            new ApplicationField('to', 'text', __('End point'), null, true, ['required', 'string'], null), // 30
-            new ApplicationField('intermediate_stop', 'text', __('Intermediate stop'), null, false, ['nullable', 'string'], null), // 31
+            new ApplicationField('from', 'text', __('Start point'), null, true, ['required', 'string', 'max:255'], null), // 29
+            new ApplicationField('to', 'text', __('End point'), null, true, ['required', 'string', 'max:255'], null), // 30
+            new ApplicationField('intermediate_stop', 'text', __('Intermediate stop'), null, false, ['nullable', 'string', 'max:255'], null), // 31
             new ApplicationField('distance', 'number', __('Declared distance'), null, true, ['required', 'numeric'], null), // 32
             new ApplicationField('ascent', 'number', __('Declared ascent'), null, false, ['nullable', 'numeric'], null), // 33
             new ApplicationField('duration_forward', 'number', __('Declared duration forward'), null, true, ['required', 'integer'], null), // 34
             new ApplicationField('duration_backward', 'number', __('Declared duration backward'), null, true, ['required', 'integer'], null), // 35
             new ApplicationField('activities', 'json', __('Proposed activities'), null, true, ['required', 'array', 'min:1'], null), // 36
             new ApplicationField('difficulty', 'json', __('Proposed difficulty'), null, false, ['nullable', 'array', new DifficultyMatchesActivities], null), // 37
+            new ApplicationField('primary_activity', 'select', __('Primary activity'), null, true, ['required', 'string', 'in:'.implode(',', static::ACTIVITIES)], null), // senza numero nel format
             new ApplicationField('existing_signage', 'select', __('Existing signage'), [
                 ['value' => 'good_condition', 'label' => ['it' => "c'è ed è in buono stato", 'en' => 'present and in good condition']],
                 ['value' => 'dilapidated', 'label' => ['it' => "c'è ed è fatiscente", 'en' => 'present but dilapidated']],
                 ['value' => 'absent', 'label' => ['it' => "non c'è", 'en' => 'absent']],
             ], true, ['required', 'in:good_condition,dilapidated,absent'], null), // 38
-            new ApplicationField('overlapping_routes', 'text', __('Overlapping routes'), null, false, ['nullable', 'string'], null), // 39
-            new ApplicationField('proposed_managing_municipalities', 'json', __('Proposed managing municipalities'), null, true, ['required', 'array', 'min:1'], null), // 42
-            new ApplicationField('municipality_email', 'email', __('Municipality email'), null, true, ['required', 'email'], null), // 43
-            new ApplicationField('municipality_email_alt', 'email', __('Alternative municipality email'), null, false, ['nullable', 'email'], null), // 44
+            new ApplicationField('overlapping_routes', 'text', __('Overlapping routes'), null, false, ['nullable', 'string', 'max:600'], null), // 39
             new ApplicationField('themes', 'json', __('Themes'), null, false, ['nullable', 'array'], null), // 45
-            new ApplicationField('soggetto_gestore', 'select', __('Manager'), [
-                ['value' => 'applicant', 'label' => ['it' => 'Il richiedente', 'en' => 'The applicant']],
-                ['value' => 'municipalities', 'label' => ['it' => 'Comuni territorialmente competenti selezionati', 'en' => 'Selected territorially competent municipalities']],
-                ['value' => 'third_party', 'label' => ['it' => 'Altro soggetto terzo', 'en' => 'Other third party']],
-                ['value' => 'forestas', 'label' => ['it' => 'Forestas', 'en' => 'Forestas']],
-            ], true, ['required', 'in:applicant,municipalities,third_party,forestas'], null), // 47
-            new ApplicationField('soggetto_gestore_other', 'text', __('Other manager'), null, false, ['required_if:soggetto_gestore,third_party', 'nullable', 'string'], null), // 48
-            new ApplicationField('soggetto_rilevatore', 'select', __('Surveyor'), [
-                ['value' => 'applicant', 'label' => ['it' => 'Il richiedente', 'en' => 'The applicant']],
-                ['value' => 'other_surveyor', 'label' => ['it' => 'Altro soggetto rilevatore', 'en' => 'Other surveyor']],
-            ], true, ['required', 'in:applicant,other_surveyor'], null), // 49
-            new ApplicationField('soggetto_rilevatore_other', 'text', __('Other surveyor'), null, false, ['required_if:soggetto_rilevatore,other_surveyor', 'nullable', 'string'], null), // 50
-            new ApplicationField('soggetto_rilevatore_email', 'email', __('Surveyor email'), null, false, ['required_if:soggetto_rilevatore,other_surveyor', 'nullable', 'email'], null), // 51
-            new ApplicationField('soggetto_manutentore', 'select', __('Maintainer'), [
-                ['value' => 'applicant', 'label' => ['it' => 'Il richiedente (se soggetto giuridico)', 'en' => 'The applicant (if a legal entity)']],
-                ['value' => 'municipalities', 'label' => ['it' => 'Comuni territorialmente competenti selezionati', 'en' => 'Selected territorially competent municipalities']],
-                ['value' => 'other_legal_entity', 'label' => ['it' => 'Altro soggetto giuridico', 'en' => 'Other legal entity']],
-                ['value' => 'forestas', 'label' => ['it' => 'Forestas', 'en' => 'Forestas']],
-            ], true, ['required', 'in:applicant,municipalities,other_legal_entity,forestas'], null), // 53
-            new ApplicationField('soggetto_manutentore_other', 'json', __('Other maintainer'), null, false, ['required_if:soggetto_manutentore,other_legal_entity', 'nullable', 'array'], 'text'), // 54
-            new ApplicationField('soggetto_manutentore_cf', 'json', __('Other maintainer tax code'), null, false, ['required_if:soggetto_manutentore,other_legal_entity', 'nullable', 'array'], null), // 55
-            new ApplicationField('soggetto_custode_presente', 'boolean', __('Keeper exists'), null, true, ['required', 'boolean'], null), // 56
-            new ApplicationField('soggetto_custode', 'text', __('Keeper'), null, false, ['required_if:soggetto_custode_presente,true', 'nullable', 'string'], null), // 58
+            new ApplicationField('managing_subjects', 'json', __('Managing subjects'), null, true, ['required', 'array', 'min:1'], null), // 47
+            new ApplicationField('surveying_subjects', 'json', __('Surveying subjects'), null, true, ['required', 'array', 'min:1'], null), // 49
+            new ApplicationField('maintaining_subjects', 'json', __('Maintaining subjects'), null, true, ['required', 'array', 'min:1'], null), // 53
+            new ApplicationField('keeping_subjects', 'json', __('Keeping subjects'), null, false, ['nullable', 'array'], null), // 58
             new ApplicationField('last_survey_date', 'date', __('Last survey date'), null, true, ['required', 'date', 'before_or_equal:today'], 'text'), // 64
             new ApplicationField('maintenance_frequency_months', 'number', __('Maintenance frequency (months)'), null, true, ['required', 'integer', 'min:1'], null), // 65
+        ];
+    }
+
+    /**
+     * I messaggi che accompagnano le regole dello schema.
+     *
+     * Stanno qui e non nella Form Request perche' le regole si applicano per
+     * due strade: il canale, che passa da `PatchApplicationRequest`, e la
+     * conferma, dove `TrailRegistryService::invalidValues()` costruisce il
+     * proprio Validator sull'`api_data` gia' salvato. Scritti in un posto solo,
+     * i due percorsi non possono divergere (oc:9061).
+     *
+     * `in:` tradotto da Laravel dice «Il valore selezionato per X non e'
+     * valido», che non aiuta chi integra a capire cosa mandare; `prohibited_if`
+     * direbbe solo che il campo non e' ammesso quando `subject` e' `person`,
+     * senza dire perche' ne' dove recuperare il dato vero.
+     *
+     * @return array<string, string>
+     */
+    public function validationMessages(): array
+    {
+        return [
+            'in' => __('The value of :attribute is not among the agreed ones: :values.'),
+            'prohibited_if' => __('The name and e-mail address of a person subject are not transmitted to the Catasto: omit the field and retrieve the data from the SUS using the application reference.'),
         ];
     }
 
@@ -133,9 +191,37 @@ class ApplicationSchema
     {
         return [
             'activities.*' => ['string', 'in:'.implode(',', static::ACTIVITIES)],
-            'proposed_managing_municipalities.*' => ['string'],
-            'soggetto_manutentore_other.*' => ['string'],
-            'soggetto_manutentore_cf.*' => ['string'],
+            'themes.*' => ['string', 'in:'.implode(',', static::THEMES)],
+            // Nome ed e-mail dipendono dalla natura del soggetto, e allo stesso
+            // modo: un ente li deve entrambi, una persona fisica non puo'
+            // mandarli. Il divieto non e' la stessa cosa della facolta' di
+            // ometterli: i dati identificativi di un privato non devono entrare
+            // nel Catasto, e un vincolo che si limitasse a permettere di non
+            // mandarli resterebbe affidato a cosa decide di mandare il SUS. Per
+            // la stessa ragione cade anche il segnaposto convenzionale, che e'
+            // un valore come un altro. Chi deve sapere chi sia quel privato
+            // apre la pratica sul SUS con il `reference` della domanda
+            // (oc:9061).
+            //
+            // `nullable` tiene fuori `null` dalle altre regole: senza, `string`
+            // verrebbe applicata anche a un nome nullo e lo rifiuterebbe con un
+            // messaggio che non c'entra.
+            'managing_subjects.*' => ['array', new OnlyAllowedKeys(static::SUBJECT_KEYS)],
+            'managing_subjects.*.name' => ['nullable', 'required_if:managing_subjects.*.subject,organization', 'prohibited_if:managing_subjects.*.subject,person', 'string', 'max:255'],
+            'managing_subjects.*.email' => ['nullable', 'required_if:managing_subjects.*.subject,organization', 'prohibited_if:managing_subjects.*.subject,person', 'email'],
+            'managing_subjects.*.subject' => ['required', 'in:organization,person'],
+            'surveying_subjects.*' => ['array', new OnlyAllowedKeys(static::SUBJECT_KEYS)],
+            'surveying_subjects.*.name' => ['nullable', 'required_if:surveying_subjects.*.subject,organization', 'prohibited_if:surveying_subjects.*.subject,person', 'string', 'max:255'],
+            'surveying_subjects.*.email' => ['nullable', 'required_if:surveying_subjects.*.subject,organization', 'prohibited_if:surveying_subjects.*.subject,person', 'email'],
+            'surveying_subjects.*.subject' => ['required', 'in:organization,person'],
+            'maintaining_subjects.*' => ['array', new OnlyAllowedKeys(static::SUBJECT_KEYS)],
+            'maintaining_subjects.*.name' => ['nullable', 'required_if:maintaining_subjects.*.subject,organization', 'prohibited_if:maintaining_subjects.*.subject,person', 'string', 'max:255'],
+            'maintaining_subjects.*.email' => ['nullable', 'required_if:maintaining_subjects.*.subject,organization', 'prohibited_if:maintaining_subjects.*.subject,person', 'email'],
+            'maintaining_subjects.*.subject' => ['required', 'in:organization,person'],
+            'keeping_subjects.*' => ['array', new OnlyAllowedKeys(static::SUBJECT_KEYS)],
+            'keeping_subjects.*.name' => ['nullable', 'required_if:keeping_subjects.*.subject,organization', 'prohibited_if:keeping_subjects.*.subject,person', 'string', 'max:255'],
+            'keeping_subjects.*.email' => ['nullable', 'required_if:keeping_subjects.*.subject,organization', 'prohibited_if:keeping_subjects.*.subject,person', 'email'],
+            'keeping_subjects.*.subject' => ['required', 'in:organization,person'],
         ];
     }
 
@@ -156,9 +242,14 @@ class ApplicationSchema
     }
 
     /**
-     * I campi che la consegna deve contenere sempre. Non ci sono quelli la cui
-     * obbligatorieta' dipende dal valore di un altro campo: la dichiara la
-     * loro regola `required_if`.
+     * I campi che la domanda deve contenere **per essere confermata**. Non ci
+     * sono quelli la cui obbligatorieta' dipende dal valore di un altro
+     * campo: la dichiara la loro regola `required_if`.
+     *
+     * Non e' l'elenco di cio' che una singola consegna deve portare: da
+     * quando la domanda si compila in piu' riprese, creazione e modifiche
+     * accettano anche un campo per volta, e questo elenco e' il metro della
+     * conferma.
      *
      * @return list<string>
      */

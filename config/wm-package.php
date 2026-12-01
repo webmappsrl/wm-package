@@ -291,6 +291,33 @@ return [
         'trail_registry' => [
             'enabled' => env('WM_TRAIL_REGISTRY_ENABLED', false),
 
+            // Il canale API del dominio. Spento di default: chi accende il
+            // Catasto per lavorarci solo da Nova non deve subire le regole di
+            // un canale che non usa.
+            'api' => [
+                // Il riferimento della pratica presso il sistema esterno
+                // (colonna `reference`) e' obbligatorio alla creazione, e due
+                // creazioni con lo stesso riferimento non fanno due domande:
+                // la seconda ritrova la prima, se porta lo stesso tracciato.
+                //
+                // Si accende dove un sistema esterno c'e' davvero. Senza un
+                // riferimento quel comportamento non avrebbe appiglio, quindi
+                // le due cose vanno insieme e non si configurano separate.
+                'require_reference' => env('WM_TRAIL_REGISTRY_REQUIRE_REFERENCE', false),
+
+                // Le classificazioni del sentiero che la lettura della domanda
+                // restituisce in `approved_data`, a domanda approvata: chiave
+                // della risposta => identifier della famiglia di tassonomia.
+                //
+                // Vuoto di default, e lo shard ci mette le sue: quali
+                // classificazioni esistano dipende dal Catasto, non dal
+                // package. Su forestas sono lo stato di accatastamento, che e'
+                // una famiglia dichiarata li', e la percorribilita', che il
+                // package installa ma il cui identifier resta configurabile
+                // (oc:9084).
+                'track_taxonomies' => [],
+            ],
+
             // Comandi artisan del dominio: registrati solo a dominio acceso.
             // Le risorse Nova del Catasto le registra lo shard (come EcTrack):
             // il package non ha piu' una chiave `nova_resources` qui. Le tre
@@ -331,6 +358,12 @@ return [
             // scala cambia questo nome **prima** di migrare, e i termini
             // nascono con il suo prefisso.
             'walkability_taxonomy' => env('WM_TRAIL_WALKABILITY_TAXONOMY', 'walkability-status'),
+
+            // Quale famiglia di tassonomia marca l'attivita' primaria di un
+            // sentiero (oc:9038). Stesso criterio della percorribilita': il
+            // default funziona, e uno shard che vuole un altro nome lo imposta
+            // **prima** di migrare.
+            'primary_activity_taxonomy' => env('WM_TRAIL_PRIMARY_ACTIVITY_TAXONOMY', 'primary-activity'),
 
             // In quale proprieta' del tracciato vive il codice storico.
             // Su forestas e' `ref`, ereditato dall'import da Sardegna

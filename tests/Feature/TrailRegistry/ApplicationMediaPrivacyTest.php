@@ -38,16 +38,17 @@ it('non consegna l url di un allegato di un istanza', function () {
     $this->getJson(route('default.api.media.geojson', $media))->assertNotFound();
 });
 
-it('non consegna nessuna collection dell istanza, galleria compresa', function () {
+it('non consegna nessuna collection dell istanza, fotografie comprese', function () {
     $application = TrailApplication::factory()->complete()->create();
-    $application->addPhoto(UploadedFile::fake()->createWithContent('vetta.jpg', 'una fotografia'));
+    $application->addMedia(UploadedFile::fake()->createWithContent('vetta.jpg', 'una fotografia'))
+        ->toMediaCollection(TrailApplication::PHOTO_1_COLLECTION);
 
     $media = Media::query()
         ->where('model_id', $application->getKey())
         ->get();
 
     // Senza questo controllo il ciclo non assertirebbe nulla.
-    expect($media->pluck('collection_name'))->toContain('report', TrailApplication::PHOTOS_COLLECTION);
+    expect($media->pluck('collection_name'))->toContain('report', TrailApplication::PHOTO_1_COLLECTION);
 
     foreach ($media as $item) {
         $this->getJson(route('default.api.media.geojson', $item))->assertNotFound();

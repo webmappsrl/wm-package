@@ -82,43 +82,48 @@ it('sostituisce il documento rimandato in una collection a file singolo', functi
     expect($media)->toHaveCount(1)->and($media->first()->file_name)->toBe('b.pdf');
 });
 
-it('non conta due volte la stessa fotografia rimandata dopo un timeout', function () {
+it('sostituisce la fotografia rimandata sulla stessa collection', function () {
     $application = attachmentApplication();
 
-    // Due richieste, due file temporanei: stessi byte, come un retry vero.
-    postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto('sentiero')])->assertCreated();
-    postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto('sentiero')])
-        ->assertCreated()->assertExactJson(['collection' => 'photos', 'count' => 1]);
+    postAttachment($application, ['collection' => 'photo_3', 'file' => distinctPhoto('sbiadita')])->assertCreated();
+    postAttachment($application, ['collection' => 'photo_3', 'file' => distinctPhoto('buona')])
+        ->assertCreated()->assertExactJson(['collection' => 'photo_3', 'count' => 1]);
 
-    expect($application->fresh()->getMedia('photos'))->toHaveCount(1);
+    $media = $application->fresh()->getMedia('photo_3');
+    expect($media)->toHaveCount(1)->and($media->first()->file_name)->toBe('buona.jpg');
 });
 
-it('accetta cinque fotografie distinte e rifiuta la sesta', function () {
+it('non tocca le altre fotografie quando ne sostituisce una', function () {
     $application = attachmentApplication();
 
-    foreach (range(1, 5) as $n) {
-        postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto("f{$n}")])
-            ->assertCreated()->assertJson(['count' => $n]);
-    }
+    postAttachment($application, ['collection' => 'photo_1', 'file' => distinctPhoto('prima')])->assertCreated();
+    postAttachment($application, ['collection' => 'photo_2', 'file' => distinctPhoto('seconda')])->assertCreated();
+    postAttachment($application, ['collection' => 'photo_2', 'file' => distinctPhoto('seconda-rifatta')])->assertCreated();
 
-    postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto('sesta')])
-        ->assertStatus(422)->assertJsonStructure(['error']);
-
-    expect($application->fresh()->getMedia('photos'))->toHaveCount(5);
+    $application = $application->fresh();
+    expect($application->getMedia('photo_1')->first()->file_name)->toBe('prima.jpg')
+        ->and($application->getMedia('photo_2')->first()->file_name)->toBe('seconda-rifatta.jpg');
 });
 
-it('lascia passare il rinvio della quinta fotografia quando il limite e raggiunto', function () {
+it('accetta la stessa fotografia su due collection diverse', function () {
     $application = attachmentApplication();
 
-    foreach (range(1, 5) as $n) {
-        postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto("f{$n}")])->assertCreated();
-    }
+    // Con cinque posti distinti il duplicato non e' piu' un errore da
+    // riconoscere: lo vede chi istruisce la domanda (oc:9063).
+    postAttachment($application, ['collection' => 'photo_1', 'file' => distinctPhoto('vetta')])->assertCreated();
+    postAttachment($application, ['collection' => 'photo_4', 'file' => distinctPhoto('vetta')])
+        ->assertCreated()->assertExactJson(['collection' => 'photo_4', 'count' => 1]);
 
-    // Il retry della quinta dopo un timeout: conta dopo la deduplicazione.
-    postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto('f5')])
-        ->assertCreated()->assertJson(['count' => 5]);
+    $application = $application->fresh();
+    expect($application->getMedia('photo_1'))->toHaveCount(1)
+        ->and($application->getMedia('photo_4'))->toHaveCount(1);
+});
 
-    expect($application->fresh()->getMedia('photos'))->toHaveCount(5);
+it('rifiuta il vecchio nome della collection delle fotografie', function () {
+    $application = attachmentApplication();
+
+    postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto('vecchia')])
+        ->assertStatus(422)->assertJsonValidationErrors('collection');
 });
 
 it('non accetta allegati per un istanza gia trasmessa', function () {
@@ -228,9 +233,9 @@ it('rifiuta la fotografia se la domanda e stata trasmessa dopo il controllo iniz
         }
     });
 
-    postAttachment($application, ['collection' => 'photos', 'file' => distinctPhoto('tardiva')])->assertStatus(409);
+    postAttachment($application, ['collection' => 'photo_1', 'file' => distinctPhoto('tardiva')])->assertStatus(409);
 
-    expect(TrailApplication::find($application->getKey())->getMedia('photos'))->toHaveCount(0);
+    expect(TrailApplication::find($application->getKey())->getMedia('photo_1'))->toHaveCount(0);
 });
 
 it('registra l allegato sotto la classe che lo shard ha configurato', function () {
