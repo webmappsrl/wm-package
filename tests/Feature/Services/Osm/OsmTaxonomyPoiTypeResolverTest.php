@@ -6,7 +6,6 @@ use Wm\WmPackage\Dto\OsmNodePoiData;
 use Wm\WmPackage\Models\TaxonomyPoiType;
 use Wm\WmPackage\Services\Osm\OsmTaxonomyPoiTypeResolver;
 
-
 it('creates a new TaxonomyPoiType from an unknown OSM tag pair', function () {
     $dto = OsmNodePoiData::fromOsmNode(
         1,

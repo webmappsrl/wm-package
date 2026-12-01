@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Wm\WmPackage\Models\App;
 
-
 it('imports a single OSM node via CLI with auto-picked app', function () {
     App::factory()->create();
 

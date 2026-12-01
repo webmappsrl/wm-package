@@ -4,13 +4,13 @@ namespace Tests\Unit\Providers;
 
 use Exception;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Exceptions\OsmClientExceptionNodeHasNoLat;
 use Wm\WmPackage\Exceptions\OsmClientExceptionNodeHasNoLon;
 use Wm\WmPackage\Exceptions\OsmClientExceptionNoTags;
 use Wm\WmPackage\Exceptions\OsmClientExceptionWayHasNoNodes;
 use Wm\WmPackage\Facades\OsmClient;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class OsmClientgetPropertiesAndGeometryForWayTest extends TestCase
 {

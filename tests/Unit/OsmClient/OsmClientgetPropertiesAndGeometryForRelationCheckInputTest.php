@@ -3,6 +3,7 @@
 namespace Tests\Unit\Providers;
 
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Exceptions\OsmClientExceptionNoElements;
 use Wm\WmPackage\Exceptions\OsmClientExceptionNoTags;
 use Wm\WmPackage\Exceptions\OsmClientExceptionRelationHasNoMembers;
@@ -11,7 +12,6 @@ use Wm\WmPackage\Exceptions\OsmClientExceptionRelationHasNoRelationElement;
 use Wm\WmPackage\Exceptions\OsmClientExceptionRelationHasNoWays;
 use Wm\WmPackage\Facades\OsmClient;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class OsmClientgetPropertiesAndGeometryForRelationCheckInputTest extends TestCase
 {

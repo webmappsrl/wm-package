@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Wm\WmPackage\Services\Osm\OsmImportReportStore;
 
-
 it('stores and retrieves a report only for the owning user', function () {
     $token = OsmImportReportStore::put(['requested' => 1], 42);
 

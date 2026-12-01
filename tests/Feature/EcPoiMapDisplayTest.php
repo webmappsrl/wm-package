@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Wm\WmPackage\Models\EcPoi;
 use Illuminate\Support\Facades\Http;
+use Wm\WmPackage\Models\EcPoi;
 
 // Creare un contenuto geolocalizzato interroga osmfeatures per le aree amministrative e il DEM
 // per i dati tecnici: qui non si verificano quei due servizi, si fingono perche' il test non

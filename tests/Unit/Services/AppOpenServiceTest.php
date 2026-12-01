@@ -2,10 +2,10 @@
 
 namespace Tests\Unit\Services;
 
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Services\AppOpenService;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class AppOpenServiceTest extends TestCase
 {
