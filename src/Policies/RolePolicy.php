@@ -25,7 +25,10 @@ class RolePolicy
      */
     public function before(User $user, $ability)
     {
-        return $user->hasRole('Administrator') || $user->hasPermissionTo('manage roles and permissions');
+        // checkPermissionTo() e non hasPermissionTo(): il permesso lo crea solo seedDatabase(), che
+        // negli shard senza import GeoHub non parte mai. hasPermissionTo() lancerebbe
+        // PermissionDoesNotExist e Nova andrebbe in 500 per ogni utente non Administrator (oc:9071).
+        return $user->hasRole('Administrator') || $user->checkPermissionTo('manage roles and permissions');
     }
 
     public function viewAny(User $user): bool

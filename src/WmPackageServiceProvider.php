@@ -5,21 +5,27 @@ namespace Wm\WmPackage;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Routing\ResponseFactory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Laravel\Nova\Menu\MenuGroup;
 use Laravel\Nova\Menu\MenuItem;
 use Laravel\Nova\Menu\MenuSection;
 use Laravel\Nova\Nova;
+use Laravel\Nova\Resource as NovaResource;
 use Matchish\ScoutElasticSearch\ElasticSearch\HitsIteratorAggregate;
 use Matchish\ScoutElasticSearch\ElasticSearchServiceProvider;
+use ReflectionClass;
 use Sentry\State\Scope;
 use Spatie\Backup\Config\Config as BackupConfig;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Symfony\Component\Finder\Finder;
 use Tymon\JWTAuth\Providers\LaravelServiceProvider;
+use Wm\WmPackage\Commands\PrintCleanupCommand;
 use Wm\WmPackage\Commands\WmBackfillGravatarAvatarsCommand;
 use Wm\WmPackage\Commands\WmBackupCommand;
 use Wm\WmPackage\Commands\WmBuildAppPoisGeojsonCommand;
@@ -54,6 +60,9 @@ use Wm\WmPackage\Services\FeaturesService;
 use Wm\WmPackage\Services\Import\EcMediaImportService;
 use Wm\WmPackage\Services\Import\GeohubImportService;
 use Wm\WmPackage\Services\Import\UgcMediaImportService;
+use Wm\WmPackage\Services\Print\Contracts\MapRenderer;
+use Wm\WmPackage\Services\Print\FakeMapRenderer;
+use Wm\WmPackage\Services\Print\HttpMapRenderer;
 use Wm\WmPackage\Services\TaxonomyWhereDisplayService;
 use Wm\WmPackage\Tests\Feature\OptionalDomainRegistrationTest;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication as TrailApplicationModel;
@@ -80,6 +89,14 @@ class WmPackageServiceProvider extends PackageServiceProvider
         $this->app->bind(HitsIteratorAggregate::class, ElasticSearchHitsIteratorAggregate::class);
 
         $this->app->scoped(TaxonomyWhereDisplayService::class);
+
+        // Renderer delle mappe di stampa: scelto al resolve in base a `map_service.driver`
+        $this->app->bind(
+            MapRenderer::class,
+            fn () => config('wm-package.print.map_service.driver', 'fake') === 'http'
+                ? new HttpMapRenderer
+                : new FakeMapRenderer
+        );
 
         // Registra il GlobalFileServiceProvider
         $this->app->register(GlobalFileServiceProvider::class);
@@ -124,6 +141,8 @@ class WmPackageServiceProvider extends PackageServiceProvider
         // voci JSON del package vincevano su quelle dello shard (oc:8773).
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang-php');
 
+        $this->registerResponseMacros();
+
         $packageDirPath = $this->package->basePath('/../');
 
         // Register Nova CSS/JS assets
@@ -152,10 +171,19 @@ class WmPackageServiceProvider extends PackageServiceProvider
             Route::middleware('web')
                 ->group($packageDirPath.'routes/web.php');
 
+            // Stampa PDF delle schede (oc:8982): il file dichiara da sé middleware e throttle.
+            Route::group([], $packageDirPath.'routes/print.php');
+
             Route::middleware(['nova'])
                 ->prefix('nova-vendor/layer-analytics')
                 ->group(function () {
                     Route::get('/global', [AnalyticsController::class, 'global']);
+                    // oc:9040: mappa della dashboard. Le due route globali prima di /{layer},
+                    // che altrimenti le prenderebbe come id di un layer.
+                    Route::get('/live-positions', [AnalyticsController::class, 'livePositions']);
+                    Route::get('/all-routes', [AnalyticsController::class, 'allRoutes']);
+                    Route::get('/{layer}/live-positions', [AnalyticsController::class, 'layerLivePositions']);
+                    Route::get('/{layer}/routes', [AnalyticsController::class, 'layerRoutes']);
                     Route::get('/{layer}', [AnalyticsController::class, 'layer']);
                 });
 
@@ -249,6 +277,7 @@ class WmPackageServiceProvider extends PackageServiceProvider
             ->discoversMigrations()
             ->hasCommands([
                 WmPackageCommand::class,
+                PrintCleanupCommand::class,
                 // WmBackupCommand::class,//See in the boot() method
                 WmImportFromGeohubCommand::class,
                 WmGeneratePBFCommand::class,
@@ -413,13 +442,40 @@ class WmPackageServiceProvider extends PackageServiceProvider
             }
 
             foreach ($items as $item) {
-                if (! method_exists($item, 'authorizedToSee') || $item->authorizedToSee($request)) {
+                if ($this->menuItemIsVisible($item, $request)) {
                     return true;
                 }
             }
 
             return false;
         };
+    }
+
+    /**
+     * Se una voce di menu si vede, guardando anche dentro i gruppi.
+     *
+     * Un `MenuGroup` non ha un `canSee` proprio e risponderebbe sempre di si': un gruppo le cui
+     * voci sono tutte negate terrebbe in piedi la sezione, che e' esattamente cio' che la regola
+     * «almeno una voce visibile» vuole evitare. Da quando le anomalie sono un gruppo con due voci
+     * (oc:8989) il controllo deve scendere di un livello.
+     */
+    protected function menuItemIsVisible(mixed $item, Request $request): bool
+    {
+        if (method_exists($item, 'authorizedToSee') && ! $item->authorizedToSee($request)) {
+            return false;
+        }
+
+        if ($item instanceof MenuGroup) {
+            foreach ($item->items as $child) {
+                if ($this->menuItemIsVisible($child, $request)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -478,15 +534,62 @@ class WmPackageServiceProvider extends PackageServiceProvider
         $items = [
             ['trail-applications', __('Applications')],
             ['trail-registry-codes', __('Code registry')],
-            ['trail-registry-anomalies', __('Anomalies')],
         ];
 
-        return collect($items)
+        $menu = collect($items)
             ->map(fn (array $item) => [Nova::resourceForKey($item[0]), $item[1]])
             ->filter(fn (array $item) => $item[0] !== null)
             ->map(fn (array $item) => MenuItem::resource($item[0])->name($item[1]))
             ->values()
             ->all();
+
+        // Le righe che segnalano qualcosa stanno tutte sotto «Anomalie», divise per
+        // come si lavorano: quelle dell'import si correggono alla fonte, le
+        // incongruenze si risolvono nel backoffice inserendo il dato che manca
+        // (oc:8989). Due voci dello stesso gruppo, non due sezioni: a chi guarda il
+        // menu interessa prima «c'e' qualcosa che non va», poi di che genere.
+        $anomalies = collect([
+            ['trail-registry-anomalies', __('From the import')],
+            ['trail-registry-inconsistencies', __('Inconsistencies')],
+        ])
+            ->map(fn (array $item) => [Nova::resourceForKey($item[0]), $item[1]])
+            ->filter(fn (array $item) => $item[0] !== null)
+            ->map(fn (array $item) => MenuItem::resource($item[0])->name($item[1]))
+            ->values()
+            ->all();
+
+        if ($anomalies !== []) {
+            $menu[] = MenuGroup::make(__('Anomalies'), $anomalies)->collapsable();
+        }
+
+        return $menu;
+    }
+
+    /**
+     * Macro response()->gpx() e response()->kml() usate da EditorialContentController: senza, le
+     * rotte GPX e KML rispondevano sempre 500 (oc:8953).
+     *
+     * Le macro si registrano sulla classe, che le tiene in modo statico, e non sulla facade
+     * `Response`: la facade risolverebbe la ResponseFactory durante il register, e con lei il
+     * generatore degli URL, legato alla lista di rotte di quel momento. Le rotte registrate dopo
+     * non si troverebbero più per nome, e `route('…')` lancerebbe RouteNotFoundException
+     * (oc:8968).
+     */
+    private function registerResponseMacros(): void
+    {
+        $types = [
+            'gpx' => 'application/gpx+xml',
+            'kml' => 'application/vnd.google-earth.kml+xml',
+        ];
+
+        foreach ($types as $macro => $contentType) {
+            ResponseFactory::macro($macro, function (string $content, int $status = 200, array $headers = []) use ($contentType) {
+                $headers['Content-Type'] ??= $contentType;
+
+                /** @var ResponseFactory $this */
+                return $this->make($content, $status, $headers);
+            });
+        }
     }
 
     public function packageBooted()
@@ -689,7 +792,33 @@ class WmPackageServiceProvider extends PackageServiceProvider
      */
     protected function resources()
     {
-        Nova::resourcesIn($this->getPackageBaseDir().'/Nova');
+        // `Nova::resourcesIn()` registra tutto cio' che trova nella cartella, classi astratte
+        // comprese: Nova poi prova a istanziarle — per esempio risolvendo la Resource di una
+        // relazione — e muore con «Cannot instantiate abstract class». Qui si registra solo
+        // quello che si puo' istanziare davvero.
+        $resources = [];
+
+        foreach ((new Finder)->in($this->getPackageBaseDir().'/Nova')->files()->name('*.php') as $file) {
+            $class = 'Wm\\WmPackage\\Nova\\'.str_replace(
+                ['/', '.php'],
+                ['\\', ''],
+                ltrim(str_replace($this->getPackageBaseDir().'/Nova', '', $file->getRealPath()), '/')
+            );
+
+            if (! class_exists($class)) {
+                continue;
+            }
+
+            $reflection = new ReflectionClass($class);
+
+            if ($reflection->isAbstract() || ! $reflection->isSubclassOf(NovaResource::class)) {
+                continue;
+            }
+
+            $resources[] = $class;
+        }
+
+        Nova::resources($resources);
     }
 
     /**

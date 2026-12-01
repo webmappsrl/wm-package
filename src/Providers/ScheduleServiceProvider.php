@@ -13,6 +13,9 @@ class ScheduleServiceProvider extends ServiceProvider
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
 
+            // Pulizia dei temporanei della stampa PDF (ZIP e mappe di insieme).
+            $schedule->command('wm:print-cleanup')->daily();
+
             if (App::environment('production')) {
 
                 $schedule->command('wm:backup-run --only-db')

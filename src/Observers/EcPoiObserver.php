@@ -50,6 +50,9 @@ class EcPoiObserver extends AbstractEcObserver
         parent::saved($ecPoi);
         EcPoiService::make()->updateDataChain($ecPoi);
 
+        // Le schede PDF non si rigenerano qui (oc:8982, scrum del 24/11): il nuovo `updated_at` le
+        // rende non più fresche e si rifanno alla prossima richiesta (`PrintService::isFresh()`).
+
         // Aggiorna anche gli EcTrack collegati a questo EcPoi
         $ecTracks = $ecPoi->ecTracks;
         if ($ecTracks && $ecTracks->isNotEmpty()) {

@@ -25,7 +25,8 @@ class PermissionPolicy
      */
     public function before(User $user, $ability)
     {
-        return $user->hasRole('Administrator') || $user->hasPermissionTo('manage roles and permissions');
+        // checkPermissionTo() e non hasPermissionTo(): vedi RolePolicy::before() (oc:9071).
+        return $user->hasRole('Administrator') || $user->checkPermissionTo('manage roles and permissions');
     }
 
     public function viewAny(User $user): bool

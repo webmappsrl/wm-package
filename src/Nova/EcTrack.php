@@ -2,9 +2,12 @@
 
 namespace Wm\WmPackage\Nova;
 
+use Illuminate\Support\Collection;
 use Kongulov\NovaTabTranslatable\NovaTabTranslatable;
+use Laravel\Nova\Actions\Action;
 use Laravel\Nova\Fields\BelongsToMany;
 use Laravel\Nova\Fields\Boolean;
+use Laravel\Nova\Fields\Field;
 use Laravel\Nova\Fields\KeyValue;
 use Laravel\Nova\Fields\MorphToMany;
 use Laravel\Nova\Fields\Text;
@@ -16,6 +19,7 @@ use Wm\WmPackage\Jobs\TaxonomyWhere\SyncModelTaxonomyWhereJob;
 use Wm\WmPackage\Jobs\Track\UpdateEcTrackAwsJob;
 use Wm\WmPackage\Nova\Actions\DownloadEcTrackAction;
 use Wm\WmPackage\Nova\Actions\ExecuteEcTrackDataChainAction;
+use Wm\WmPackage\Nova\Actions\GeneratePrintPdfAction;
 use Wm\WmPackage\Nova\Actions\ReverseTrackDirectionAction;
 use Wm\WmPackage\Nova\Actions\TranslateModelAction;
 use Wm\WmPackage\Nova\Actions\UploadTrackFile;
@@ -27,6 +31,9 @@ use Wm\WmPackage\Nova\Filters\FeaturesIncludeByIds;
 use Wm\WmPackage\Nova\Traits\DispatchesDemOnDetail;
 use Wm\WmPackage\Nova\Traits\HasConfigDetailPanel;
 use Wm\WmPackage\Nova\Traits\MultiLinestringResourceTrait;
+use Wm\WmPackage\Services\LayerMapWebComponentService;
+use Wm\WmPackage\TrailRegistry\Nova\Actions\UpdateWalkability;
+use Wm\WmPackage\TrailRegistry\Nova\Concerns\HasWalkabilityTab;
 
 /**
  * @mixin \Wm\WmPackage\Models\EcTrack
@@ -37,6 +44,7 @@ class EcTrack extends AbstractEcResource
 {
     use DispatchesDemOnDetail;
     use HasConfigDetailPanel;
+    use HasWalkabilityTab;
     use MultiLinestringResourceTrait {
         fields as protected fieldsTrait;
     }
@@ -76,6 +84,7 @@ class EcTrack extends AbstractEcResource
                 Tab::make(__('Style'), $this->getStyleTabFields()),
                 Tab::make(__('DEM'), $this->getDemTabFields()),
             ]),
+            $this->webComponentField($request),
             BelongsToMany::make('EcPois', 'ecPois', EcPoi::class)
                 ->searchable()
                 ->collapsedByDefault(),
@@ -86,6 +95,55 @@ class EcTrack extends AbstractEcResource
             // stessa pagina confondono chi la usa — su uno shard la rimozione era stata fatta
             // come override locale, quindi ogni altro consumer vedeva il doppione (oc:8951).
         ];
+    }
+
+    /**
+     * Bottone «Copia codice web component» della tappa: lo snippet del cammino con `track-id`,
+     * che apre la mappa con la tappa già selezionata (oc:8944). Con più layer proponibili compare
+     * una select per scegliere quale.
+     */
+    protected function webComponentField(NovaRequest $request): Text
+    {
+        $service = app(LayerMapWebComponentService::class);
+        $trackId = $this->resource->id;
+
+        // Calcolati una volta e solo sulla detail view: su edit e update Nova risolve e autorizza
+        // i Field prima di scartare quelli onlyOnDetail, e la query sui layer sarebbe buttata.
+        $layers = null;
+        $resolveLayers = function () use (&$layers, $request): Collection {
+            return $layers ??= $this->resource->exists ? $this->webComponentLayers($request) : collect();
+        };
+
+        return Text::make(__('Web Component'), function () use ($resolveLayers, $service, $trackId) {
+            return $service->renderCopyButton($resolveLayers()->map(fn ($layer) => [
+                'label' => $layer->getStringName().' (#'.$layer->id.')',
+                'snippet' => $service->snippet($layer, $trackId),
+            ])->all());
+        })
+            ->asHtml()
+            ->onlyOnDetail()
+            ->canSee(fn () => $request->isResourceDetailRequest() && $resolveLayers()->isNotEmpty());
+    }
+
+    /**
+     * I layer proponibili nel bottone del web component: quelli della traccia la cui App ha il
+     * flag acceso, ordinati per id così l'option preselezionata è la stessa a ogni caricamento.
+     * Un consumer lo sovrascrive per restringerli (es. ai layer dell'utente), partendo da
+     * `parent::` per non perdere il filtro sul flag.
+     *
+     * @return Collection<int, \Wm\WmPackage\Models\Layer>
+     */
+    protected function webComponentLayers(NovaRequest $request): Collection
+    {
+        $service = app(LayerMapWebComponentService::class);
+
+        return $this->resource->layers()
+            ->with('appOwner')
+            ->orderBy('layers.id')
+            ->get()
+            ->filter(fn ($layer) => $layer instanceof \Wm\WmPackage\Models\Layer && $service->isEnabledFor($layer))
+            ->values()
+            ->toBase();
     }
 
     public function filters(NovaRequest $request): array
@@ -130,7 +188,75 @@ class EcTrack extends AbstractEcResource
             new DownloadEcTrackAction,
             (new UploadTrackFile)->standalone(),
             new TranslateModelAction,
+            ...$this->trailRegistryActions(),
+            ...$this->printActions(),
         ];
+    }
+
+    /**
+     * L'azione di generazione della scheda PDF (oc:8982): eseguibile solo sugli elementi di un'App con
+     * la stampa accesa (`canRun()` dell'action).
+     *
+     * @return array<int, Action>
+     */
+    protected function printActions(): array
+    {
+        return [new GeneratePrintPdfAction(static::$model)];
+    }
+
+    /**
+     * Le azioni che il dominio Catasto aggiunge alle tracce, quando e' acceso
+     * (oc:8989). A dominio spento qui non arriva niente: il contributo e'
+     * additivo, e uno shard che non lo usa trova la Resource com'era.
+     *
+     * @return array<int, Action>
+     */
+    protected function trailRegistryActions(): array
+    {
+        if (! config('wm-package.features.trail_registry.enabled')) {
+            return [];
+        }
+
+        $allowed = fn (NovaRequest $request) => UpdateWalkability::allowedFor($request);
+
+        // `canRun` oltre a `canSee`: un `canRun()` salta l'autorizzazione della
+        // Resource, quindi senza sarebbe eseguibile da chiunque raggiunga
+        // l'endpoint.
+        return [
+            (new UpdateWalkability)->showInline()->canSee($allowed)->canRun($allowed),
+        ];
+    }
+
+    /**
+     * Il dominio Catasto porta il tab della percorribilita' (oc:8989). Uno
+     * shard che aggiunge campi propri continua a ridefinire questo metodo:
+     * chiama `parent::` e unisce i suoi, come fa gia' per gli altri tab.
+     *
+     * @return array<string, array<int, Field>>
+     */
+    protected function taxonomyTabExtraFields(): array
+    {
+        return [...parent::taxonomyTabExtraFields(), ...$this->walkabilityTabFields()];
+    }
+
+    /**
+     * La percorribilita' non ha il campo generico delle classificazioni: ha il
+     * suo, che registra l'evento. Senza questo sarebbero due campi sulla stessa
+     * famiglia, e quello generico scriverebbe il pivot senza storia (oc:8989).
+     *
+     * @param  array<int, string>  $taxonomyIdentifiers
+     * @return array<int, Field>
+     */
+    public function makeTermFieldsForTaxonomies(array $taxonomyIdentifiers): array
+    {
+        if (config('wm-package.features.trail_registry.enabled')) {
+            $taxonomyIdentifiers = array_values(array_diff(
+                $taxonomyIdentifiers,
+                [$this->walkabilityTaxonomyIdentifier()]
+            ));
+        }
+
+        return parent::makeTermFieldsForTaxonomies($taxonomyIdentifiers);
     }
 
     public function cards(NovaRequest $request): array
@@ -157,6 +283,10 @@ class EcTrack extends AbstractEcResource
             NovaTabTranslatable::make([
                 Textarea::make(__('Not Accessible Message'), 'properties->not_accessible_message'),
             ]),
+            // Data dell'ultimo aggiornamento della non accessibilità: la scrive EcTrack::refreshNotAccessibleUpdatedAt(), qui solo in lettura.
+            Text::make(__('Not Accessible Updated At'), 'properties->not_accessible_updated_at')
+                ->readonly()
+                ->onlyOnDetail(),
             KeyValue::make(__('Related URL'), 'properties->related_url'),
             Text::make(__('QR Code'), 'deep_link_qr_code', function () {
                 return $this->app?->renderDeepLinkQrCodeHtml('track', $this->id);

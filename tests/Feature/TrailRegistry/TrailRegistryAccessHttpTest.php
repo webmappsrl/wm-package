@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Nova\Fields\ActionFields;
 use Laravel\Nova\Nova;
 use Laravel\Nova\NovaCoreServiceProvider;
 use Wm\WmPackage\Models\App;
@@ -10,9 +12,10 @@ use Wm\WmPackage\Services\RolesAndPermissionsService;
 use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication as TrailApplicationModel;
 use Wm\WmPackage\TrailRegistry\Nova\Actions\ApproveTrailApplication;
+use Wm\WmPackage\TrailRegistry\Nova\Actions\RejectTrailApplication;
 use Wm\WmPackage\TrailRegistry\Nova\TrailApplication;
-use Wm\WmPackage\TrailRegistry\Nova\TrailRegistryAnomaly;
 use Wm\WmPackage\TrailRegistry\Nova\TrailRegistryCode;
+use Wm\WmPackage\TrailRegistry\Nova\TrailRegistryImportAnomaly;
 use Wm\WmPackage\TrailRegistry\TrailRegistryService;
 
 /**
@@ -27,7 +30,7 @@ beforeEach(function () {
     config(['wm-package.features.trail_registry.enabled' => true]);
     app()->register(NovaCoreServiceProvider::class);
     Nova::auth(fn () => true);
-    Nova::resources([TrailApplication::class, TrailRegistryCode::class, TrailRegistryAnomaly::class]);
+    Nova::resources([TrailApplication::class, TrailRegistryCode::class, TrailRegistryImportAnomaly::class]);
 });
 
 function utenteHttp(string $role): User
@@ -81,10 +84,7 @@ it('un Editor modifica un istanza in istruttoria', function () {
     // Nova registra ogni modifica in action_events, che non fa parte delle
     // migrazioni del package: senza, l'update risponderebbe 500 per la
     // tabella mancante e non per l'autorizzazione.
-    foreach (['2018_01_01_000000_create_action_events_table' => 'CreateActionEventsTable', '2019_05_10_000000_add_fields_to_action_events_table' => 'AddFieldsToActionEventsTable'] as $file => $class) {
-        require_once __DIR__."/../../../vendor/laravel/nova/database/migrations/{$file}.php";
-        (new $class)->up();
-    }
+    creaActionEvents();
     $application = istanzaHttp();
 
     $this->actingAs(utenteHttp('Editor'))
@@ -99,10 +99,7 @@ it('un Validator non puo eseguire l Action Approva', function () {
     // Nova registra ogni esecuzione in action_events: la tabella non fa parte
     // delle migrazioni del package.
     // Sono classi con nome, non migrazioni anonime: require_once e new.
-    foreach (['2018_01_01_000000_create_action_events_table' => 'CreateActionEventsTable', '2019_05_10_000000_add_fields_to_action_events_table' => 'AddFieldsToActionEventsTable'] as $file => $class) {
-        require_once __DIR__."/../../../vendor/laravel/nova/database/migrations/{$file}.php";
-        (new $class)->up();
-    }
+    creaActionEvents();
     Bus::fake();
     DB::statement('ALTER SEQUENCE apps_id_seq RESTART WITH 1');
     config(['wm-package.shard_name' => 'wm_package_testing']);
@@ -144,3 +141,71 @@ it('a dominio spento nemmeno un Administrator apre il registro dei codici', func
         ->getJson('/nova-api/trail-registry-codes')
         ->assertForbidden();
 });
+
+/**
+ * Un'istanza che lo sportello non ha ancora finito di consegnare non si
+ * istruisce (oc:8960). Questi tre test non chiedono codice nuovo: le
+ * autorizzazioni sono whitelist su UnderReview, quindi under_compilation e'
+ * gia' negato per costruzione — e questi test sono cio' che lo dimostra, e che
+ * lo terra' vero quando qualcuno le riscrivera'.
+ */
+it('un Editor non puo modificare un istanza in compilazione', function () {
+    $application = istanzaHttp(TrailApplicationStatus::UnderCompilation);
+
+    $this->actingAs(utenteHttp('Editor'))
+        ->putJson("/nova-api/trail-applications/{$application->id}", [])
+        ->assertForbidden();
+});
+
+it('un Administrator apre index e detail di un istanza in compilazione', function () {
+    $application = istanzaHttp(TrailApplicationStatus::UnderCompilation);
+    $utente = utenteHttp('Administrator');
+
+    $this->actingAs($utente)
+        ->getJson('/nova-api/trail-applications')
+        ->assertOk();
+
+    $this->actingAs($utente)
+        ->getJson("/nova-api/trail-applications/{$application->id}")
+        ->assertOk();
+});
+
+it('ne approva ne respinge un istanza in compilazione', function () {
+    $application = istanzaHttp(TrailApplicationStatus::UnderCompilation);
+
+    (new ApproveTrailApplication)->handle(
+        new ActionFields(collect(), collect()),
+        collect([$application])
+    );
+    (new RejectTrailApplication)->handle(
+        new ActionFields(collect(['closure_reason' => 'motivo']), collect()),
+        collect([$application])
+    );
+
+    expect($application->fresh()->status)->toBe(TrailApplicationStatus::UnderCompilation);
+});
+
+/**
+ * Crea `action_events`, dove Nova registra ogni modifica e ogni esecuzione di Action: la tabella
+ * non fa parte delle migrazioni del package. Se c'e' gia' non si rifa': a seconda della versione
+ * di Testbench quelle migrazioni possono essere gia' state applicate, e un `up()` a vuoto
+ * fallirebbe con «relation "action_events" already exists».
+ *
+ * Sono classi con nome, non migrazioni anonime: require_once e new.
+ */
+function creaActionEvents(): void
+{
+    if (Schema::hasTable('action_events')) {
+        return;
+    }
+
+    $migrazioni = [
+        '2018_01_01_000000_create_action_events_table' => 'CreateActionEventsTable',
+        '2019_05_10_000000_add_fields_to_action_events_table' => 'AddFieldsToActionEventsTable',
+    ];
+
+    foreach ($migrazioni as $file => $class) {
+        require_once __DIR__."/../../../vendor/laravel/nova/database/migrations/{$file}.php";
+        (new $class)->up();
+    }
+}

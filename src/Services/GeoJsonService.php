@@ -3,6 +3,7 @@
 namespace Wm\WmPackage\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Wm\WmPackage\Nova\Fields\ImageCredits;
 
 class GeoJsonService extends BaseService
 {
@@ -43,6 +44,8 @@ class GeoJsonService extends BaseService
                 $taxonomyWhens = $model->taxonomyWhens()->pluck('taxonomy_whens.id')->toArray();
             }
 
+            // @deprecated per le tracce: i frontend leggono `properties.taxonomies` (oc:8959).
+            // `taxonomy` resta identica per le app che la leggono già, e su altri shard è popolata.
             $taxonomy = [
                 'activity' => $taxonomyActivities,
                 'when' => $taxonomyWhens,
@@ -51,6 +54,7 @@ class GeoJsonService extends BaseService
             ];
             $properties['taxonomy'] = $taxonomy;
 
+            // @deprecated per le tracce: le zone sono in `properties.taxonomies.where` (oc:8959).
             if (method_exists($model, 'getOrderedTaxonomyWheres')) {
                 $properties['taxonomyWheres'] = $model->getOrderedTaxonomyWheres();
             }
@@ -65,9 +69,10 @@ class GeoJsonService extends BaseService
                     'id' => $firstMedia->id,
                     'name' => $firstMedia->custom_properties['name'] ?? ['it' => $firstMedia->name],
                     'url' => $firstMedia->getUrl(),
-                    'caption' => $firstMedia->custom_properties['caption'] ?? null,
                     'thumbnail' => $firstMedia->getUrl('thumbnail_400_200'),
                     'api_url' => route('default.api.media.geojson', $firstMedia->id),
+                    // Didascalia, autore e credits scritti in Nova sulla foto (oc:8959).
+                    ...ImageCredits::of($firstMedia),
                 ];
             }
 
@@ -79,9 +84,9 @@ class GeoJsonService extends BaseService
                         'id' => $media->id,
                         'name' => $media->custom_properties['name'] ?? ['it' => $media->name],
                         'url' => $media->getUrl(),
-                        'caption' => $media->custom_properties['caption'] ?? null,
                         'thumbnail' => $media->getUrl('thumbnail_400_200'),
                         'api_url' => route('default.api.media.geojson', $media->id),
+                        ...ImageCredits::of($media),
                     ];
                 }
                 $properties['image_gallery'] = $imageGallery;

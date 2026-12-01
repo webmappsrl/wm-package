@@ -108,6 +108,17 @@ che sia un import a introdurre un ruolo nuovo (oc:8218, oc:8231).
 configurati a mano. Il suo stub usa `insertOrIgnore` per non far scattare eventi Eloquent Spatie
 dentro una transazione PostgreSQL (oc:8042).
 
+**Quattro permessi possono non esistere affatto.** `validate source surveys`, `validate pois`,
+`validate tracks` e `manage roles and permissions` li crea solo `seedDatabase()`: non hanno uno
+stub, a differenza di `access-nova` (`zz_2026_07_06_000001_add_access_nova_permission`), e negli
+shard che non importano da GeoHub non nascono mai. Per questo un controllo su un permesso si scrive
+con `checkPermissionTo()`, che restituisce `false` se il permesso manca, e non con
+`hasPermissionTo()`, che lancia `PermissionDoesNotExist`: in `RolePolicy::before()` e
+`PermissionPolicy::before()` quell'eccezione mandava in 500 la dashboard Nova di ogni utente non
+Administrator (oc:9071). I `can()` sono già al sicuro: il Gate di Spatie passa da
+`checkPermissionTo()`. Senza le righe in tabella, quei permessi non compaiono fra le opzioni del
+campo permessi della Resource User.
+
 ## Come ci siamo arrivati
 
 - `SuperAdminService` è stata rimossa senza alias deprecato: breaking change da comunicare nel
@@ -127,6 +138,10 @@ dentro una transazione PostgreSQL (oc:8042).
   questo, ed è stato rimosso. Il bypass non è stato corretto (oc:8231).
 - `visibleAppsFor()` in `ImportEcPoiFromOsm` conserva un ramo `hasRole('Administrator')` ormai
   irraggiungibile: scelta deliberata per minimizzare il diff, non dead code da pulire (oc:8239).
+- Per il 500 della dashboard è stata scartata una migration che creasse i quattro permessi mancanti
+  (stub nel package sul modello di `access-nova`, oppure solo nello shard): `checkPermissionTo()`
+  basta, e nessun controllo dipende da quelle righe. Va ripresa se serve assegnare quei permessi
+  dalla Resource User su uno shard senza import GeoHub (oc:9071).
 
 ## Cosa può fare l'Editor (oc:8162)
 

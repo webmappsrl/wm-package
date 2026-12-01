@@ -15,8 +15,22 @@ return [
     'version' => '1.6.3', // x-release-please-version
     'shard_name' => env('SHARD_NAME', env('APP_NAME')),
     'analytics_shard_name' => env('ANALYTICS_SHARD_NAME'),
+    // oc:8997: versioni del JSON della traccia scritte su wmfe, in ordine, separate da virgola.
+    // Sta in una variabile d'ambiente e non nel config pubblicato dallo shard: quello congelerebbe
+    // uno snapshot dell'intero file e le chiavi che il package aggiungerà in futuro non lo
+    // raggiungerebbero più (`mergeConfigFrom` unisce solo il primo livello).
+    // Vuota o assente: resta attiva la sola `legacy`, il file senza versione che leggono le app
+    // installate. Un nome sconosciuto fa fallire la scrittura, non scrivere su un prefisso muto.
+    'wmfe_track_versions' => env('WMFE_TRACK_VERSIONS', 'legacy'),
     'route_filter_analytics_enabled' => env('ROUTE_FILTER_ANALYTICS_ENABLED', false),
     'layer_user_presence_distance_meters' => env('LAYER_USER_PRESENCE_DISTANCE_METERS', 50),
+    // oc:9040: tolleranza (gradi) di ST_Simplify per i percorsi della mappa di tutti i cammini nella
+    // dashboard Nova. 0.0005° ≈ 50 m: con circa 1.300 tracce sono 1,4 MB (445 kB con gzip).
+    'all_routes_map_simplify_degrees' => env('ALL_ROUTES_MAP_SIMPLIFY_DEGREES', 0.0005),
+    // oc:9040: colore delle tracce sulle mappe Nova (detail view del Layer, LayerMapCard, mappa di
+    // tutti i cammini) quando il layer non ha `properties.color`. Uno shard lo cambia per avere i
+    // colori del suo brand; il default è il rosso di sempre.
+    'map_default_track_color' => env('MAP_DEFAULT_TRACK_COLOR', 'rgba(255, 0, 0, 1)'),
     // oc:8719: un punto GPS di una traccia UGC con accuracy oltre questa soglia (metri) è sospetto
     // quando la geometria viene ricostruita da properties.locations. Vuota o <= 0: vale il default.
     'ugc_track_max_accuracy_meters' => (float) env('UGC_TRACK_MAX_ACCURACY_METERS', UgcTrackCleanupService::DEFAULT_MAX_ACCURACY_METERS),
@@ -85,6 +99,12 @@ return [
             'tech_data_api' => env('DEM_TECH_DATA_API', 'api/v1/track'),
             '3d_data_api' => env('DEM_3D_DATA_API', 'api/v1/track3d'),
             'point_matrix_api' => env('DEM_POINT_MATRIX_API', 'api/v1/feature-collection/point-matrix'),
+            // Secondi di attesa del servizio DEM per i dati tecnici, senza retry.
+            // E' il limite della chiamata sincrona (dentro una richiesta HTTP):
+            // tenerlo basso, un servizio lento non deve occupare i worker.
+            'timeout_seconds' => (int) env('DEM_TIMEOUT_SECONDS', 5),
+            // Come sopra, ma per i job in coda, dove aspettare va bene.
+            'async_timeout_seconds' => (int) env('DEM_ASYNC_TIMEOUT_SECONDS', 30),
         ],
         'cai' => [
             'basic_auth_user' => env('CAI_BASIC_AUTH_USER'),
@@ -175,6 +195,92 @@ return [
     'internal_attribute_keys' => [],
 
     /*
+    | Stampa PDF delle schede di tracce e POI (oc:8982). Non è un dominio opzionale: il codice c'è su
+    | ogni shard, e la stampa vale per gli elementi di un'App con `properties.ec_pdf_enabled` acceso
+    | (PrintService::enabledFor()). Lo shard che la usa deve avere TeX Live nell'immagine PHP, la coda
+    | `print` in Horizon e il token del servizio mappe: docs/resources/Print.md.
+    */
+    'print' => [
+        // Coda dei job di stampa.
+        'queue' => env('WM_PRINT_QUEUE', 'print'),
+
+        // Servizio delle mappe di stampa su wm-tiles (oc:9011): `fake` per lo sviluppo, `http` per il
+        // servizio vero, `url` = `https://origine.tiles.maphub.it/v1/print/map`, token per shard.
+        'map_service' => [
+            'driver' => env('WM_PRINT_MAP_DRIVER', 'fake'),
+            'url' => env('WM_PRINT_MAP_SERVICE_URL'),
+            'token' => env('WM_PRINT_MAP_SERVICE_TOKEN'),
+            // Una pagina A4 a 300 dpi costa 4-5 s; oltre, il Job si rimette in coda.
+            'timeout' => 60,
+            'dpi' => 300,
+            'style_id' => 'webmapp',
+            // Scala, nord e attribuzioni disegnati dal servizio sulla mappa.
+            'map_info' => true,
+            // Spessore della traccia in pixel css (il servizio lo moltiplica per la stampa).
+            'stroke_width' => 4,
+            // Colore della traccia per tutto lo shard (`#rrggbb`), che vince sul colore del layer.
+            // Null: quello del layer della traccia, altrimenti EcTrack::DEFAULT_COLOR_HEX.
+            'stroke_color' => env('WM_PRINT_MAP_STROKE_COLOR'),
+            // Zoom oltre il quale la mappa non si ingrandisce, anche su una traccia corta (0-19). Null:
+            // quello del servizio, 16, che su un A4 lascia un sentiero di 1 km a circa 1:21.000.
+            'max_zoom' => null,
+            // Margine attorno alle geometrie, in mm di carta, per tutte le mappe. Null: quello del
+            // servizio, 8 mm. La mappa della scheda ha il suo, `map.padding_mm`.
+            'padding_mm' => null,
+        ],
+
+        // Limiti della compilazione del PDF.
+        'compile' => [
+            'timeout' => 120,
+            'memory_mb' => 1024,
+        ],
+
+        // Limiti delle foto scaricate per la scheda: oltre, la foto si salta (warning sul canale
+        // `print`). Un esaurimento di memoria in GD è fatale e non intercettabile.
+        'photos' => [
+            'max_bytes' => 30 * 1024 * 1024,
+            'max_pixels' => 50_000_000,
+            // Budget complessivo del download delle foto di una scheda, in secondi: esaurito, le
+            // foto restanti si saltano. Ogni foto ha una scadenza sull'intero download pari al
+            // residuo (mai oltre 30 s): superata, la foto si salta. Entra nel timeout di GeneratePrintPdfJob.
+            'total_timeout' => 60,
+        ],
+
+        // Dimensioni (mm) della mappa nella scheda di sentiero e POI: la richiesta al servizio mappe
+        // e la view le usano insieme, così uno shard che la vuole grande la chiede grande.
+        'map' => [
+            'width_mm' => 210,
+            'height_mm' => 297,
+            // Zoom massimo della mappa della scheda di un POI: l'inquadratura di un punto arriva sempre allo
+            // zoom massimo, e con il 16 del servizio il POI resta piccolo in mezzo al territorio
+            // (circa 1:21.000 su un A4). 18 è circa 1:5.400. Null: `map_service.max_zoom`.
+            'poi_max_zoom' => 18,
+            // Margine attorno alla traccia nella mappa della scheda, in mm di carta: 42 la tiene fuori
+            // dal riquadro di logo e titolo della copertina del template di default. Null: quello di
+            // `map_service.padding_mm`.
+            'padding_mm' => 42,
+        ],
+
+        // Massimo di tracce in uno zip.
+        'zip' => [
+            'max_tracks' => 50,
+            // Attesa massima dello ZIP per le schede da generare, in secondi.
+            'max_wait_seconds' => 1800,
+        ],
+
+        // Scala massima della mappa di insieme.
+        'overview_map' => [
+            'max_scale' => 50000,
+        ],
+
+        // Versione delle dipendenze di compilazione attesa dal marcatore:
+        // contenuto di docker/render/VERSION se il file esiste, altrimenti null.
+        'deps_version' => file_exists(__DIR__.'/../docker/render/VERSION')
+            ? trim((string) file_get_contents(__DIR__.'/../docker/render/VERSION'))
+            : null,
+    ],
+
+    /*
     | Domini opzionali del package {@see \Wm\WmPackage\Services\FeaturesService}.
     | A dominio spento il package si comporta come se il dominio non esistesse:
     | i suoi stub di migration non sono considerati dai comandi, i suoi comandi
@@ -184,6 +290,33 @@ return [
     'features' => [
         'trail_registry' => [
             'enabled' => env('WM_TRAIL_REGISTRY_ENABLED', false),
+
+            // Il canale API del dominio. Spento di default: chi accende il
+            // Catasto per lavorarci solo da Nova non deve subire le regole di
+            // un canale che non usa.
+            'api' => [
+                // Il riferimento della pratica presso il sistema esterno
+                // (colonna `reference`) e' obbligatorio alla creazione, e due
+                // creazioni con lo stesso riferimento non fanno due domande:
+                // la seconda ritrova la prima, se porta lo stesso tracciato.
+                //
+                // Si accende dove un sistema esterno c'e' davvero. Senza un
+                // riferimento quel comportamento non avrebbe appiglio, quindi
+                // le due cose vanno insieme e non si configurano separate.
+                'require_reference' => env('WM_TRAIL_REGISTRY_REQUIRE_REFERENCE', false),
+
+                // Le classificazioni del sentiero che la lettura della domanda
+                // restituisce in `approved_data`, a domanda approvata: chiave
+                // della risposta => identifier della famiglia di tassonomia.
+                //
+                // Vuoto di default, e lo shard ci mette le sue: quali
+                // classificazioni esistano dipende dal Catasto, non dal
+                // package. Su forestas sono lo stato di accatastamento, che e'
+                // una famiglia dichiarata li', e la percorribilita', che il
+                // package installa ma il cui identifier resta configurabile
+                // (oc:9084).
+                'track_taxonomies' => [],
+            ],
 
             // Comandi artisan del dominio: registrati solo a dominio acceso.
             // Le risorse Nova del Catasto le registra lo shard (come EcTrack):
@@ -210,6 +343,27 @@ return [
             // che implementa AnomalyTypeDefinition. Vuota di default, il
             // package non ne conosce nessuno.
             'anomaly_types' => [],
+
+            // Tipi di **incongruenza catastale** dichiarati da uno shard
+            // (oc:8989): chiave => classe che implementa
+            // InconsistencyTypeDefinition. Vuota di default, e il package non
+            // ne ha di propri. Non sono anomalie: un'anomalia riguarda il
+            // codice e si corregge alla fonte, un'incongruenza e' due dati
+            // pubblicati che insieme non stanno in piedi e si risolve qui.
+            'inconsistency_types' => [],
+
+            // Quale famiglia di tassonomia e' la percorribilita' (oc:8989).
+            // Il default funziona: chi accende il dominio e migra se la ritrova
+            // creata, accesa per le app e pronta. Uno shard che vuole un'altra
+            // scala cambia questo nome **prima** di migrare, e i termini
+            // nascono con il suo prefisso.
+            'walkability_taxonomy' => env('WM_TRAIL_WALKABILITY_TAXONOMY', 'walkability-status'),
+
+            // Quale famiglia di tassonomia marca l'attivita' primaria di un
+            // sentiero (oc:9038). Stesso criterio della percorribilita': il
+            // default funziona, e uno shard che vuole un altro nome lo imposta
+            // **prima** di migrare.
+            'primary_activity_taxonomy' => env('WM_TRAIL_PRIMARY_ACTIVITY_TAXONOMY', 'primary-activity'),
 
             // In quale proprieta' del tracciato vive il codice storico.
             // Su forestas e' `ref`, ereditato dall'import da Sardegna

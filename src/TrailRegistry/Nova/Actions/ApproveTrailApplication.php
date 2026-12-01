@@ -5,30 +5,34 @@ namespace Wm\WmPackage\TrailRegistry\Nova\Actions;
 use Illuminate\Bus\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Laravel\Nova\Actions\Action;
 use Laravel\Nova\Fields\ActionFields;
+use Laravel\Nova\Fields\Select;
 use Laravel\Nova\Http\Requests\NovaRequest;
-use Wm\WmPackage\Models\App;
-use Wm\WmPackage\Models\EcTrack;
+use Outl1ne\MultiselectField\Multiselect;
 use Wm\WmPackage\Models\TaxonomyActivity;
-use Wm\WmPackage\Services\Models\EcTrackService;
-use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
+use Wm\WmPackage\Models\TaxonomyTerm;
+use Wm\WmPackage\TrailRegistry\Exceptions\InvalidTrailApplicationTransitionException;
+use Wm\WmPackage\TrailRegistry\Exceptions\InvalidTrailChoicesException;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
+use Wm\WmPackage\TrailRegistry\Rules\DifficultyMatchesActivities;
+use Wm\WmPackage\TrailRegistry\Schema\ApplicationSchema;
+use Wm\WmPackage\TrailRegistry\TrailRegistryClasses;
 use Wm\WmPackage\TrailRegistry\TrailRegistryService;
 
 /**
- * Approva l'istanza: crea il sentiero, gli attacca il tipo, replica i media e
- * rende definitivo il codice riservato.
- *
- * Il pattern segue ConvertUgcPoiToEcPoi (che esiste solo per i POI), con una
- * divergenza deliberata: il legame verso il sentiero e' una chiave esterna
- * vera nel registro (`trail_registry_codes.ec_track_id`), non una voce in
- * properties.
+ * Approva l'istanza dal dettaglio di Nova. Cosa vuol dire approvare — creare il
+ * sentiero, attaccargli il tipo, replicare i media, rendere definitivo il codice
+ * — e' in TrailRegistryService::approve(): qui c'e' solo l'interfaccia.
  */
 class ApproveTrailApplication extends Action
 {
+    /**
+     * Prefisso dei campi di difficolta': il resto del nome e' l'identifier
+     * della famiglia (`difficulty__hiking-difficulty`).
+     */
+    public const DIFFICULTY_FIELD_PREFIX = 'difficulty__';
+
     use InteractsWithQueue, Queueable;
 
     /**
@@ -50,49 +54,20 @@ class ApproveTrailApplication extends Action
         $refused = 0;
 
         foreach ($models as $application) {
-            // La guardia vive qui e non solo in canRun(): l'autorizzazione
-            // dell'interfaccia non e' un presidio, l'endpoint Nova puo' essere
-            // invocato direttamente. Approvare due volte, o approvare
-            // un'istanza respinta, significherebbe un secondo sentiero sullo
-            // stesso codice.
-            if ($application->status !== TrailApplicationStatus::UnderReview) {
+            // La guardia sullo stato e' nel service, non solo in canRun():
+            // l'autorizzazione dell'interfaccia non e' un presidio, l'endpoint
+            // Nova puo' essere invocato direttamente.
+            try {
+                $service->approve($application, auth()->id(), $this->choices($fields));
+                $approved++;
+            } catch (InvalidTrailApplicationTransitionException) {
                 $refused++;
-
-                continue;
+            } catch (InvalidTrailChoicesException $e) {
+                // La transazione e' tornata indietro e l'istanza e' ancora in
+                // istruttoria: senza questo l'operatore vedrebbe un 500 di Nova.
+                // Si ferma al primo rifiuto: le scelte valgono per tutte le istanze.
+                return Action::danger(__('Approval stopped: :reason', ['reason' => $e->getMessage()]));
             }
-
-            $code = $application->activeCode;
-
-            // Idempotenza: una seconda esecuzione non crea un altro sentiero.
-            if ($code === null || $code->ec_track_id !== null) {
-                $refused++;
-
-                continue;
-            }
-
-            $track = DB::transaction(function () use ($application, $code, $service) {
-                $track = $this->createTrack($application);
-
-                $this->copyMedia($application, $track);
-                $this->attachTrailType($track);
-
-                $service->confirm($code, $track, auth()->id());
-
-                $application->update(['status' => TrailApplicationStatus::Approved]);
-
-                return $track;
-            });
-
-            // Fuori dalla transazione, e non prima: la catena e' fatta di job
-            // in coda, e dentro la transazione lavorerebbero su dati non
-            // ancora committati. E' esattamente cio' che EcTrackObserver
-            // avrebbe chiamato su un `created` (src/Observers/EcTrackObserver.php),
-            // che l'INSERT diretto non fa scattare: quota, dislivelli,
-            // pendenze, tassonomie territoriali, mappe vettoriali e indice di
-            // ricerca.
-            app(EcTrackService::class)->createDataChain($track);
-
-            $approved++;
         }
 
         if ($approved === 0) {
@@ -110,112 +85,258 @@ class ApproveTrailApplication extends Action
     }
 
     /**
-     * La geometria si copia dall'istanza al sentiero SENZA passare da
-     * Eloquent: le due colonne sono dello stesso tipo (`geography`,
-     * `multiLineStringz`), quindi la copia e' diretta. Non e' un
-     * `EcTrack::create()` seguito da un UPDATE perche' `ec_tracks.geometry` e'
-     * NOT NULL senza default: la riga non puo' nascere senza geometria.
+     * Le tre scelte dell'operatore, nella forma che approve() si aspetta: i
+     * campi di difficolta' (uno per famiglia, `difficulty__<famiglia>`) si
+     * raccolgono in una mappa famiglia => livello. Il service decide cosa
+     * scrivere: qui non si filtra niente.
      *
-     * Il nome si scrive poi via Eloquent (`saveQuietly()`, senza far scattare
-     * gli observer): la colonna e' tradotta, e la codifica la conosce solo il
-     * modello. La catena degli observer viene invocata a mano dal chiamante,
-     * dopo il commit.
-     *
-     * Le `properties` dell'istanza (anagrafica del proponente, protocollo)
-     * vengono riportate sul sentiero: e' l'unico posto dove quei dati vivono.
+     * @return array{activities: list<string>, difficulty: array<string, string>, primary_activity: string|null}
      */
-    protected function createTrack(TrailApplication $application): EcTrack
+    protected function choices(ActionFields $fields): array
     {
-        $table = config('wm-package.ec_track_table', 'ec_tracks');
-        $appId = $application->properties['app_id'] ?? App::query()->min('id');
+        $difficulty = [];
 
-        $properties = $application->properties ?? [];
-        $properties['trail_application_id'] = $application->id;
-
-        $id = DB::selectOne(
-            <<<SQL
-            INSERT INTO {$table} (name, app_id, user_id, properties, geometry, created_at, updated_at)
-            SELECT :name, :app_id, :user_id, :properties::jsonb, geometry, now(), now()
-            FROM trail_applications WHERE id = :application_id
-            RETURNING id
-            SQL,
-            [
-                'name' => (string) $application->name,
-                'app_id' => $appId,
-                'user_id' => auth()->id(),
-                'properties' => json_encode($properties),
-                'application_id' => $application->id,
-            ],
-        )->id;
-
-        $track = EcTrack::findOrFail($id);
-        $track->name = $application->name;
-        $track->saveQuietly();
-
-        return $track;
-    }
-
-    /**
-     * Il tipo va attaccato dalla conversione e non lasciato all'operatore.
-     *
-     * L'identificatore e' un dato del consumer, non del package: se non e'
-     * configurato o la tassonomia non esiste si registra un avviso e si
-     * prosegue — non e' un motivo per far cadere l'approvazione.
-     */
-    protected function attachTrailType(EcTrack $track): void
-    {
-        $identifier = config('wm-package.features.trail_registry.trail_type_identifier');
-
-        if (! $identifier) {
-            Log::warning('trail_registry: identificatore del tipo sentiero non configurato', [
-                'config' => 'wm-package.features.trail_registry.trail_type_identifier',
-                'ec_track_id' => $track->id,
-            ]);
-
-            return;
-        }
-
-        $activity = TaxonomyActivity::where('identifier', $identifier)->first();
-
-        if ($activity === null) {
-            Log::warning('trail_registry: tassonomia del tipo sentiero non trovata', ['identifier' => $identifier]);
-
-            return;
-        }
-
-        $track->taxonomyActivities()->syncWithoutDetaching([$activity->id]);
-    }
-
-    /**
-     * La copia e' per allegato e cattura `\Throwable`, non `\Exception`: un
-     * file che non si copia non deve far cadere l'intera conversione. La
-     * lettura di `$application->media` non e' protetta da un proprio
-     * try/catch: prima di questo lavoro lo era, per un timore di errori di
-     * polimorfismo (l'istanza senza un alias nel morphMap del package), ma
-     * `TrailApplication::getMorphClass()` (vedi la sua classdoc) risolve gia'
-     * quel caso restituendo il nome di classe reale — la lettura non puo'
-     * piu' sollevare nulla, ed e' per questo che PHPStan segnala quel catch
-     * come irraggiungibile.
-     *
-     * `Media::copy()` invece di `replicate()`: copia anche il file sul disco,
-     * mentre la replica della sola riga lascerebbe un allegato che punta al
-     * file dell'istanza.
-     */
-    protected function copyMedia(TrailApplication $application, EcTrack $track): void
-    {
-        $media = $application->media;
-
-        foreach ($media as $item) {
-            try {
-                $item->copy($track, $item->collection_name, $item->disk);
-            } catch (\Throwable $e) {
-                Log::error('trail_registry: copia media fallita -> '.$e->getMessage());
+        foreach ($fields->toArray() as $name => $value) {
+            if (str_starts_with((string) $name, self::DIFFICULTY_FIELD_PREFIX) && is_string($value) && $value !== '') {
+                $difficulty[substr((string) $name, strlen(self::DIFFICULTY_FIELD_PREFIX))] = $value;
             }
         }
+
+        $activities = $fields->get('activities');
+
+        return [
+            'activities' => is_array($activities) ? array_values($activities) : [],
+            'difficulty' => $difficulty,
+            'primary_activity' => $fields->get('primary_activity') ?: null,
+        ];
     }
 
+    /**
+     * Le attivita' del sentiero, gia' compilate con quanto il SUS ha proposto
+     * (oc:9038). Le opzioni sono le attivita' dello schema e non le righe di
+     * `taxonomy_activities`, che contiene anche `trail`, `itinerary` e `walk`:
+     * tipi di tracciato, non attivita'.
+     */
     public function fields(NovaRequest $request): array
     {
-        return [];
+        $apiData = $this->applicationOf($request)?->api_data;
+        $apiData = is_array($apiData) ? $apiData : [];
+
+        $proposedActivities = $this->allowedOnly($apiData['activities'] ?? [], $this->activityOptions());
+        $primaryOptions = $this->activityOptions($proposedActivities);
+        $proposedPrimary = $apiData['primary_activity'] ?? null;
+
+        return array_merge([
+            Multiselect::make(__('Activities'), 'activities')
+                ->options($this->activityOptions())
+                // saveAsJSON() non basta: Multiselect decide guardando getCasts()
+                // del modello, che un ActionFields (Fluent) non ha, e salva una
+                // stringa JSON. Il Task 4 si aspetta l'array di identifier.
+                ->fillUsing(function (NovaRequest $request, $model, $attribute, $requestAttribute) {
+                    $value = $request->input($requestAttribute);
+                    $value = is_string($value) ? json_decode($value, true) : $value;
+
+                    $model->{$attribute} = is_array($value) ? array_values($value) : [];
+                })
+                ->default(fn () => $proposedActivities === [] ? null : $proposedActivities),
+
+            Select::make(__('Primary activity'), 'primary_activity')
+                ->options($primaryOptions)
+                // Obbligatoria qui e non nel service: una decisione senza
+                // primaria resta rappresentabile (il canale la restituisce a
+                // `null`), ma un operatore non la prende per distrazione.
+                // Capita: togliendo dalle attivita' quella prefillata come
+                // primaria, la select si svuota da se' e l'approvazione
+                // passava con la primaria vuota (oc:9038, prova a mano).
+                ->rules('required')
+                ->default(fn () => is_string($proposedPrimary) && isset($primaryOptions[$proposedPrimary]) ? $proposedPrimary : null)
+                ->dependsOn('activities', function (Select $field, NovaRequest $request, $formData) {
+                    // Multiselect manda l'array come stringa JSON.
+                    $selected = $formData->get('activities');
+                    $selected = is_string($selected) ? json_decode($selected, true) : $selected;
+
+                    $field->options($this->activityOptions(is_array($selected) ? $selected : []));
+                }),
+        ], $this->difficultyFields($apiData, $proposedActivities));
+    }
+
+    /**
+     * Un Select per famiglia di difficolta', come sul sentiero: `trekking` e
+     * `hiking` condividono la scala, e un payload che propone due livelli
+     * diversi per la stessa famiglia lascia la scelta all'operatore.
+     *
+     * Il nome del campo e' `difficulty__<identifier della famiglia>`
+     * (`difficulty__hiking-difficulty`): da quel nome si risale alla famiglia
+     * senza una seconda mappa, con `DIFFICULTY_FIELD_PREFIX`. Il valore e' il
+     * suffisso del termine (`E` per `hiking-difficulty-E`), lo stesso che l'API
+     * riceve. Le famiglie senza attivita' selezionata sono nascoste.
+     *
+     * @param  array<string, mixed>  $apiData
+     * @param  list<string>  $selectedActivities
+     * @return list<Select>
+     */
+    protected function difficultyFields(array $apiData, array $selectedActivities): array
+    {
+        $schemaActivities = app(ApplicationSchema::class)->activities();
+        $families = [];
+
+        foreach (DifficultyMatchesActivities::activityFamilies() as $activity => $family) {
+            if (in_array($activity, $schemaActivities, true)) {
+                $families[$family][] = $activity;
+            }
+        }
+
+        $proposed = is_array($apiData['difficulty'] ?? null) ? $apiData['difficulty'] : [];
+        $fields = [];
+
+        foreach ($families as $family => $activities) {
+            $options = $this->difficultyOptions($family);
+
+            if ($options === []) {
+                continue;
+            }
+
+            $levels = collect($activities)
+                ->map(fn (string $activity) => $proposed[$activity] ?? null)
+                ->filter(fn ($level) => is_string($level) && isset($options[$level]))
+                ->unique()
+                ->values();
+
+            // Due livelli diversi per la stessa scala: nessun default.
+            $default = $levels->count() === 1 ? $levels->first() : null;
+            $conflict = $levels->count() > 1;
+
+            $field = Select::make(
+                __('Difficulty').' — '.$this->termName($family, $family),
+                self::DIFFICULTY_FIELD_PREFIX.$family,
+            )
+                ->options($options)
+                ->default(fn () => $default)
+                ->dependsOn('activities', function (Select $field, NovaRequest $request, $formData) use ($activities) {
+                    $selected = $formData->get('activities');
+                    $selected = is_string($selected) ? json_decode($selected, true) : $selected;
+
+                    array_intersect($activities, is_array($selected) ? $selected : []) === []
+                        ? $field->hide()
+                        : $field->show();
+                });
+
+            if ($conflict) {
+                $field->help(e(__('The proposal contains different levels for this scale: choose one.')));
+            }
+
+            if (array_intersect($activities, $selectedActivities) === []) {
+                $field->hide();
+            }
+
+            $fields[] = $field;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * I livelli di una famiglia: suffisso dell'identifier => nome del termine.
+     *
+     * @return array<string, string>
+     */
+    protected function difficultyOptions(string $family): array
+    {
+        return TaxonomyTerm::query()
+            ->whereHas('parent', fn ($parents) => $parents->where('identifier', $family))
+            ->orderBy('sort_order')->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (TaxonomyTerm $term) => [
+                substr($term->identifier, strlen($family) + 1) => $this->translatedName($term, $term->identifier),
+            ])
+            ->all();
+    }
+
+    protected function termName(string $identifier, string $fallback): string
+    {
+        return $this->translatedName(TaxonomyTerm::query()->where('identifier', $identifier)->first(), $fallback);
+    }
+
+    /**
+     * Le attivita' ammesse dallo schema, etichettate con il nome della
+     * `TaxonomyActivity` corrispondente: in forestas i nomi non assomigliano
+     * agli identifier (`hiking` e' «Alte vie»). Se la riga manca, l'etichetta
+     * e' l'identifier. Con `$only` si restringe alle attivita' indicate, nell'ordine
+     * dello schema.
+     *
+     * @param  list<string>|null  $only
+     * @return array<string, string>
+     */
+    protected function activityOptions(?array $only = null): array
+    {
+        $identifiers = app(ApplicationSchema::class)->activities();
+
+        if ($only !== null) {
+            $identifiers = array_values(array_intersect($identifiers, $only));
+        }
+
+        $labels = TaxonomyActivity::query()->whereIn('identifier', $identifiers)->get()->keyBy('identifier');
+
+        return collect($identifiers)
+            ->mapWithKeys(fn (string $identifier) => [
+                $identifier => $this->translatedName($labels->get($identifier), $identifier),
+            ])
+            ->all();
+    }
+
+    /**
+     * Il nome nella lingua corrente, poi in italiano e inglese; senza nome,
+     * l'identifier.
+     */
+    protected function translatedName(TaxonomyActivity|TaxonomyTerm|null $model, string $identifier): string
+    {
+        $names = $model?->getTranslations('name') ?? [];
+
+        foreach ([app()->getLocale(), 'it', 'en'] as $locale) {
+            if (! empty($names[$locale])) {
+                return (string) $names[$locale];
+            }
+        }
+
+        return $identifier;
+    }
+
+    /**
+     * Tiene dei valori proposti solo quelli fra le opzioni: cio' che lo schema
+     * non ammette piu' vale come assente.
+     *
+     * @return list<string>
+     */
+    protected function allowedOnly(mixed $values, array $options): array
+    {
+        if (! is_array($values)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $values,
+            fn ($value) => is_string($value) && isset($options[$value]),
+        ));
+    }
+
+    /**
+     * L'istanza si raggiunge come in ReplaceTrailCodeNumber: `fields()` non
+     * riceve il modello, e Nova usa `resourceId` all'apertura del modale e
+     * `resources` (lista di id, o la stringa "all") nella PATCH del dependsOn.
+     */
+    protected function applicationOf(NovaRequest $request): ?TrailApplication
+    {
+        $id = $request->resourceId;
+
+        if (! $id) {
+            $resources = $request->input('resources');
+            $id = is_array($resources) && $resources !== [] ? $resources[0] : null;
+        }
+
+        if (! $id || $id === 'all') {
+            return null;
+        }
+
+        return TrailRegistryClasses::application()::find($id);
     }
 }

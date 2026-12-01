@@ -13,6 +13,7 @@ use Laravel\Nova\Tabs\Tab;
 use Marshmallow\Tiptap\Tiptap;
 use Wm\WmPackage\Nova\Actions\DownloadEcPoiAction;
 use Wm\WmPackage\Nova\Actions\ExecuteEcPoiDataChainAction;
+use Wm\WmPackage\Nova\Actions\GeneratePrintPdfAction;
 use Wm\WmPackage\Nova\Actions\ImportEcPoiFromOsm;
 use Wm\WmPackage\Nova\Actions\TranslateModelAction;
 use Wm\WmPackage\Nova\Actions\UploadPoiFile;
@@ -119,6 +120,7 @@ class EcPoi extends AbstractEcResource
             (new ImportEcPoiFromOsm)
                 ->canSee($superAdminOnly)
                 ->canRun($superAdminOnly),
+            new GeneratePrintPdfAction(static::$model),
         ];
     }
 

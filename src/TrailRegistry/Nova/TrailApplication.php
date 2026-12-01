@@ -17,6 +17,7 @@ use Laravel\Nova\Http\Requests\NovaRequest;
 use Laravel\Nova\Tabs\Tab;
 use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Nova\AbstractGeometryResource;
+use Wm\WmPackage\Nova\Fields\PropertiesPanel;
 use Wm\WmPackage\Nova\Traits\DispatchesDemOnDetail;
 use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
 use Wm\WmPackage\TrailRegistry\Enums\TrailCodeStatus;
@@ -32,6 +33,7 @@ use Wm\WmPackage\TrailRegistry\Nova\Fields\TrailRegistryMap;
 use Wm\WmPackage\TrailRegistry\Nova\Filters\TrailApplicationSourceFilter;
 use Wm\WmPackage\TrailRegistry\Nova\Filters\TrailApplicationStatusFilter;
 use Wm\WmPackage\TrailRegistry\Policies\TrailRegistryPolicy;
+use Wm\WmPackage\TrailRegistry\Schema\ApplicationSchema;
 use Wm\WmPackage\TrailRegistry\TrailGeometryReader;
 use Wm\WmPackage\TrailRegistry\TrailRegistryClasses;
 use Wm\WmPackage\TrailRegistry\TrailRegistryService;
@@ -117,7 +119,7 @@ class TrailApplication extends AbstractGeometryResource
 
             Text::make(__('Code'), fn () => $this->activeCode?->code),
 
-            Text::make(__('Review status'), fn () => $this->status->value),
+            Text::make(__('Review status'), fn () => $this->status->label()),
 
             Text::make(__('Source'), 'source'),
         ];
@@ -151,13 +153,27 @@ class TrailApplication extends AbstractGeometryResource
     {
         $fields = $this->summaryFields($request);
 
-        // Solo sulle respinte, e in sola lettura: la scrive l'azione «Respingi»
-        // e un'istanza respinta non si modifica (oc:8567). Non in
+        // Il riferimento con cui lo sportello che ha consegnato la domanda la
+        // chiama a casa propria: e' l'aggancio dell'operatore alla pratica di
+        // la'. In sola lettura, perche' lo scrive chi consegna e cambiarlo
+        // qui spezzerebbe il legame fra i due fascicoli; e solo nel
+        // dettaglio, perche' le colonne dell'elenco sono sei e sono state
+        // scelte una per una (oc:8571).
+        $fields[] = Text::make(__('External reference'), 'reference')
+            ->onlyOnDetail();
+
+        // Solo sulle istanze chiuse, e in sola lettura: la scrive l'azione
+        // «Respingi» o il canale che annulla, e un'istanza chiusa non si
+        // modifica (oc:8567, oc:9062). Su un'annullata e' l'unico posto in cui
+        // l'operatore legge perche' lo sportello l'ha chiusa. Non in
         // summaryFields(), che alimenta anche l'index.
-        $fields[] = Textarea::make(__('Rejection reason'), 'rejection_reason')
+        $fields[] = Textarea::make(__('Closure reason'), 'closure_reason')
             ->onlyOnDetail()
             ->alwaysShow()
-            ->canSee(fn () => $this->resource->status === TrailApplicationStatus::Rejected);
+            ->canSee(fn () => in_array($this->resource->status, [
+                TrailApplicationStatus::Rejected,
+                TrailApplicationStatus::Cancelled,
+            ], true));
 
         // Il DEM manca se il job alla creazione e' fallito o se la geometria
         // e' senza quote: lo si rilancia qui, e solo dove serve (oc:8571, oc:8660).
@@ -179,9 +195,134 @@ class TrailApplication extends AbstractGeometryResource
 
         $fields[] = Tab::group(__('Details'), [
             Tab::make(__('DEM'), $this->getDemTabFields()),
+            Tab::make(__('API data'), $this->apiDataFields()),
+            Tab::make(__('Attachments'), $this->attachmentFields()),
         ]);
 
         return $fields;
+    }
+
+    /**
+     * I dati che il canale API consegna, letti dalla colonna `api_data` (oc:8960).
+     *
+     * I Field li costruisce PropertiesPanel, lo stesso componente che rende
+     * `properties` sulle altre Resource: dallo schema ricava il tipo di campo,
+     * e un valore annidato finisce in un Code JSON invece di essere
+     * concatenato a mano — che su una mappa di array mandava in 500 la detail
+     * view.
+     *
+     * `onlyOnDetail()` si applica qui e non nello schema perche' il componente
+     * nasconde dall'index e dall'update, non dalla creazione: questi dati
+     * arrivano solo dal canale API e non si compilano a mano da nessuna parte.
+     *
+     * @return array<int, Field>
+     */
+    protected function apiDataFields(): array
+    {
+        $fields = (new PropertiesPanel(__('API data')))->jsonForm(
+            $this->resource,
+            TrailApplicationModel::API_DATA_COLUMN,
+            '',
+            $this->apiDataSchema(),
+            false,
+        );
+
+        foreach ($fields as $field) {
+            $field->onlyOnDetail();
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Lo schema dei campi che lo sportello consegna, nell'ordine del format
+     * (campi 29-65). L'elenco non vive piu' qui: e' `ApplicationSchema`, che
+     * lo shard puo' ridefinire nel container, e da cui derivano anche la
+     * validazione dell'endpoint e i campi obbligatori.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function apiDataSchema(): array
+    {
+        return app(ApplicationSchema::class)->toNovaSchema();
+    }
+
+    /**
+     * Gli allegati della domanda, uno per collection, in sola lettura.
+     *
+     * Entrano solo dal canale API, una chiamata per allegato, e qui sono
+     * l'unico modo per vederli: senza questi campi l'istruttore ha davanti
+     * una domanda di cui legge i dati ma non i documenti su cui si fonda.
+     *
+     * Sola lettura come il resto di cio' che arriva dal canale: un allegato
+     * sbagliato non si sostituisce dall'ufficio, si rifa' la domanda.
+     *
+     * @return array<int, Field>
+     */
+    protected function attachmentFields(): array
+    {
+        $collections = [
+            TrailApplicationModel::REPORT_COLLECTION => __('Report'),
+            TrailApplicationModel::TRAIL_DATA_SHEET_COLLECTION => __('Trail data sheet'),
+            TrailApplicationModel::AUTHORIZATIONS_COLLECTION => __('Authorizations'),
+            TrailApplicationModel::MAINTENANCE_PLAN_COLLECTION => __('Maintenance plan'),
+        ];
+
+        // Le cinque fotografie sono voci distinte e numerate: cosi' chi
+        // istruisce la domanda sa quale far ricaricare al SUS, che la
+        // sostituisce rimandandola sulla sua collection (oc:9063). Il numero
+        // viene dalla posizione nell'elenco, per non riscrivere i nomi.
+        foreach (TrailApplicationModel::PHOTO_COLLECTIONS as $index => $collection) {
+            $collections[$collection] = __('Photograph :number', ['number' => $index + 1]);
+        }
+
+        $fields = [];
+
+        foreach ($collections as $collection => $label) {
+            $fields[] = Text::make($label, fn () => $this->renderAttachments($collection))
+                ->asHtml()
+                ->onlyOnDetail();
+        }
+
+        return $fields;
+    }
+
+    /**
+     * I file di una collection: le immagini come anteprima, gli altri come
+     * collegamento al nome del file.
+     *
+     * Una collection vuota non si nasconde, dice «non trasmesso»: la domanda
+     * incompleta e' un'informazione per chi istruisce, e un campo che sparisce
+     * si confonde con un campo che non esiste.
+     */
+    protected function renderAttachments(string $collection): string
+    {
+        $media = $this->resource->getMedia($collection);
+
+        if ($media->isEmpty()) {
+            return sprintf('<span class="text-gray-400">%s</span>', e(__('Not provided')));
+        }
+
+        return $media
+            ->map(function ($item) {
+                $url = $item->getUrl();
+
+                if (str_starts_with((string) $item->mime_type, 'image/')) {
+                    return sprintf(
+                        '<a href="%s" target="_blank" rel="noopener"><img src="%s" alt="%s" style="height:96px;width:auto;border-radius:4px;margin:0 6px 6px 0;display:inline-block"></a>',
+                        e($url),
+                        e($url),
+                        e($item->file_name),
+                    );
+                }
+
+                return sprintf(
+                    '<a class="link-default" href="%s" target="_blank" rel="noopener">%s</a>',
+                    e($url),
+                    e($item->file_name),
+                );
+            })
+            ->implode(' ');
     }
 
     /**

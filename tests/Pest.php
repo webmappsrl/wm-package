@@ -2,7 +2,12 @@
 
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Http\Requests\NovaRequest;
+use Wm\WmPackage\Jobs\Track\UpdateEcTrackAwsJob;
+use Wm\WmPackage\Jobs\Track\UpdateEcTrackGenerateElevationChartImage;
 use Wm\WmPackage\Jobs\UpdateUgcTrackDemStatsJob;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcTrack;
@@ -30,6 +35,8 @@ if (! class_exists('App\\Nova\\User')) {
     class_alias(AbstractUserResource::class, 'App\\Nova\\User');
 }
 
+require_once __DIR__.'/Support/PrintHelpers.php';
+
 uses(TestCase::class)->in(__DIR__);
 
 // Ogni istanza creata accoda il calcolo DEM (oc:8571): nei test del catasto il
@@ -45,14 +52,47 @@ uses()->beforeEach(function () {
     Bus::fake([
         UpdateTrailApplicationDemJob::class,
         UpdateUgcTrackDemStatsJob::class,
+        UpdateEcTrackAwsJob::class,
     ]);
 })->in('Feature/TrailRegistry');
 
 // oc:8742: ogni UgcTrack con locations accoda il calcolo DEM; nessun test deve uscire verso il
 // servizio. Chi vuole il job vero lo esegue a mano con EcTrackService finto. Attenzione: un
 // Bus::fake([...]) dentro un test sostituisce questo, e va ripetuto il job nella sua lista.
+// oc:8959: attaccare o staccare un termine da una traccia accoda la rigenerazione del suo
+// dettaglio su AWS (TaxonomyTermableObserver): con la coda sincrona dei test il job girerebbe e
+// uscirebbe verso S3. Chi lo vuole verificare lo fa con il suo Bus::fake.
 uses()->beforeEach(function () {
-    Bus::fake([UpdateUgcTrackDemStatsJob::class]);
+    // `UpdateEcTrackGenerateElevationChartImage` lancia un processo Node: nessun test deve
+    // eseguire un comando esterno, e senza questo bastava creare una traccia per avviarlo.
+    Bus::fake([
+        UpdateUgcTrackDemStatsJob::class,
+        UpdateEcTrackAwsJob::class,
+        UpdateEcTrackGenerateElevationChartImage::class,
+    ]);
+
+    // Il disco di wmfe e' finto per tutti: nessun test deve scrivere fuori, ed e' la regola in
+    // cima al CLAUDE.md del package. Senza, un percorso che arriva a una scrittura prova a
+    // parlare con S3 vero e fallisce con «Missing required client configuration options: region»
+    // — o, con le credenziali presenti, scriverebbe davvero. Un test che vuole il disco vero lo
+    // dichiara da se'.
+    // Tutti i dischi remoti del package, non solo `wmfe`: `conf`, `pois` e gli altri parlano con
+    // S3 allo stesso modo, e un test che ne tocca uno fallirebbe con «Missing required client
+    // configuration options: region» — o scriverebbe davvero, dove le credenziali ci sono.
+    foreach (['wmfe', 'pois', 'conf', 'mapping', 'importer', 'backups', 'wmdumps', 'well_known_registry'] as $disco) {
+        Storage::fake($disco);
+    }
+
+    // Qui NON si finge nessun servizio: in Laravel vince il primo stub registrato, quindi un
+    // `Http::fake()` globale avrebbe la precedenza su quello che un test dichiara per se', e gli
+    // farebbe ricevere una risposta diversa da quella che ha chiesto. Chi tocca un servizio lo
+    // finge nel proprio file.
+
+    // Tutto il resto non esce: `preventStrayRequests()` fa fallire subito, dicendo quale URL era
+    // stato chiamato, ogni richiesta che il test non ha finto. Senza, un mock che non combacia
+    // piu' con la firma del metodo chiama il servizio vero: e' successo con osmfeatures, che
+    // rispondeva 422 dopo averci messo diciassette secondi.
+    Http::preventStrayRequests();
 })->in(__DIR__);
 
 /**
@@ -228,6 +268,7 @@ function runTrailRegistryStubs(): void
         'zz_2026_09_09_000003_create_trail_registry_code_events_table.php.stub',
         'zz_2026_09_09_000004_add_gist_index_to_taxonomy_wheres.php.stub',
         'zz_2026_09_10_000001_create_trail_registry_anomalies_table.php.stub',
+        'zz_2026_11_17_000001_create_trail_status_events_table.php.stub',
     ];
 
     foreach ($stubs as $stub) {
@@ -293,4 +334,32 @@ function seedTaxonomyTermAndTrack(
     }
 
     return [$taxonomy, $term, $track];
+}
+
+/**
+ * Rifa' le tre tabelle delle classificazioni dagli stub (oc:8989).
+ *
+ * Gli stub `zz_2026_11_*` hanno estensione .php.stub e non sono raccolti da
+ * `migrate`, come quelli del catasto; in piu' sono avvolti in un
+ * `if (! Schema::hasTable(...))`, quindi su un database che le ha gia' con uno
+ * schema vecchio non ricostruiscono nulla. Qui si tolgono e si rifanno: siamo
+ * dentro la transazione di RefreshDatabase, e in PostgreSQL il rollback annulla
+ * anche il DDL, quindi il database resta com'era.
+ */
+function runTaxonomyStubs(): void
+{
+    Schema::dropIfExists('app_taxonomy_term');
+    Schema::dropIfExists('taxonomy_termables');
+    Schema::dropIfExists('taxonomy_terms');
+
+    $stubs = [
+        'zz_2026_11_02_000001_create_taxonomy_terms_table.php.stub',
+        'zz_2026_11_02_000002_create_taxonomy_termables_table.php.stub',
+        'zz_2026_11_03_000003_create_app_taxonomy_term_table.php.stub',
+    ];
+
+    foreach ($stubs as $stub) {
+        $migration = require __DIR__."/../database/migrations/{$stub}";
+        $migration->up();
+    }
 }

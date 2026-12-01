@@ -2,18 +2,31 @@
 
 namespace Wm\WmPackage\TrailRegistry;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcTrack;
+use Wm\WmPackage\Models\TaxonomyActivity;
+use Wm\WmPackage\Models\TaxonomyTerm;
 use Wm\WmPackage\Models\TaxonomyWhere;
+use Wm\WmPackage\Services\Models\EcTrackService;
+use Wm\WmPackage\TrailRegistry\Enums\TrailApplicationStatus;
 use Wm\WmPackage\TrailRegistry\Enums\TrailCodeOrigin;
 use Wm\WmPackage\TrailRegistry\Enums\TrailCodeStatus;
+use Wm\WmPackage\TrailRegistry\Exceptions\ApplicationIncompleteException;
+use Wm\WmPackage\TrailRegistry\Exceptions\InvalidTrailApplicationTransitionException;
+use Wm\WmPackage\TrailRegistry\Exceptions\InvalidTrailChoicesException;
 use Wm\WmPackage\TrailRegistry\Exceptions\InvalidTrailCodeTransitionException;
 use Wm\WmPackage\TrailRegistry\Exceptions\NumberOccupiedException;
 use Wm\WmPackage\TrailRegistry\Exceptions\SectorExhaustedException;
 use Wm\WmPackage\TrailRegistry\Exceptions\SectorNotFoundException;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
 use Wm\WmPackage\TrailRegistry\Models\TrailRegistryCode;
+use Wm\WmPackage\TrailRegistry\Rules\DifficultyMatchesActivities;
+use Wm\WmPackage\TrailRegistry\Schema\ApplicationSchema;
 
 /**
  * Unico service di dominio del catasto.
@@ -858,6 +871,568 @@ class TrailRegistryService
     }
 
     /**
+     * Chiude la compilazione: l'istanza smette di essere compilabile ed entra
+     * in istruttoria (`UnderCompilation` -> `UnderReview`), se il fascicolo e'
+     * completo.
+     *
+     * La regola vive qui e non nel controller perche' descrive quando
+     * un'istanza smette di essere compilabile, cioe' dominio: un secondo
+     * canale di consegna, o un'azione dell'operatore, deve poterla riusare
+     * senza ricopiarla. Cosa manca lo dice `missingForConfirmation()` del
+     * modello, che qui non si duplica.
+     *
+     * Non riserva il numero del sentiero. Nel dominio il numero nasce insieme
+     * all'istanza — la riserva fa parte della creazione, non e' un passo
+     * successivo (vedi `TrailApplicationStatus` e la Resource di
+     * amministrazione) — quindi a questo punto esiste gia'.
+     *
+     * Su un'istanza che non e' in compilazione:
+     * - `UnderReview`: non fa niente e non solleva. La transizione voluta e'
+     *   gia' avvenuta, ed e' il caso del client che va in timeout e ritenta la
+     *   conferma: deve ricevere lo stesso esito della prima volta, non un
+     *   errore per una cosa riuscita. Il fascicolo non viene ricontrollato:
+     *   una volta in istruttoria, cio' che contiene non e' piu' affare della
+     *   conferma.
+     * - `Rejected` e `Approved`: solleva `InvalidTrailApplicationTransitionException`.
+     *   Qui la conferma non e' un ritentativo ma un tentativo di riaprire una
+     *   pratica che l'istruttoria ha gia' decisa, e riportarla in istruttoria
+     *   cancellerebbe quella decisione.
+     *
+     * Cosa e' protetto e cosa no. Dentro una transazione la riga si rilegge
+     * con `lockForUpdate()` e la decisione — sia lo stato di partenza sia la
+     * completezza (`api_data` e allegati) — e' presa su quella copia riletta
+     * sotto lock. Il modello passato dal chiamante NON entra nella
+     * valutazione: l'ha caricato prima, e in un canale fatto di piu' chiamate
+     * ravvicinate puo' essere stantio (un allegato arrivato nel frattempo,
+     * uno stato gia' cambiato). Del modello passato si usa solo la chiave, e
+     * alla fine se ne aggiorna lo stato in memoria. Il lock protegge dalle
+     * conferme concorrenti sulla stessa riga; non protegge un allegato che
+     * arriva dopo la lettura sotto lock e prima del commit, perche' la
+     * consegna degli allegati non prende lo stesso lock: quel fascicolo viene
+     * valutato com'era al momento della lettura.
+     *
+     * Lo stato si scrive da SQL e non con `save()`: il modello e' geometrico, e
+     * risalvarlo via Eloquent corrompe la geometria.
+     *
+     * Restituisce `true` se la transizione e' avvenuta in questa chiamata,
+     * `false` se l'istanza era gia' in istruttoria. La risposta e' decisa sulla
+     * riga letta sotto lock, quindi fra due conferme concorrenti una sola
+     * riceve `true`: e' cio' che permette al canale di dire «confermata ora»
+     * oppure «era gia' confermata» senza mentire a nessuna delle due.
+     *
+     * @return bool `true` se la transizione e' avvenuta in questa chiamata
+     *
+     * @throws ApplicationIncompleteException se manca un campo o un allegato
+     * @throws InvalidTrailApplicationTransitionException se l'istanza e' stata respinta o approvata
+     * @throws ModelNotFoundException se l'istanza e' stata cancellata nel frattempo
+     */
+    public function confirmCompilation(TrailApplication $application): bool
+    {
+        return DB::transaction(function () use ($application): bool {
+            /** @var TrailApplication|null $locked */
+            $locked = $application->newQuery()
+                ->whereKey($application->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                // Cancellata fra la chiamata e il lock: e' un fatto del
+                // dominio, non un errore di tipo su uno stato nullo.
+                throw (new ModelNotFoundException)->setModel(TrailApplication::class, [$application->getKey()]);
+            }
+
+            $current = $locked->status;
+
+            if ($current === TrailApplicationStatus::UnderReview) {
+                $application->setAttribute('status', $current);
+                $application->syncOriginalAttribute('status');
+
+                return false;
+            }
+
+            if ($current !== TrailApplicationStatus::UnderCompilation) {
+                throw InvalidTrailApplicationTransitionException::forAction($current, 'chiudere la compilazione di');
+            }
+
+            $missing = $locked->missingForConfirmation();
+            $invalid = $this->invalidValues($locked);
+
+            if ($missing['fields'] !== [] || $missing['attachments'] !== [] || $invalid !== []) {
+                throw ApplicationIncompleteException::forMissing($missing, $invalid);
+            }
+
+            $locked->newQuery()
+                ->whereKey($locked->getKey())
+                ->update(['status' => TrailApplicationStatus::UnderReview->value]);
+
+            $application->setAttribute('status', TrailApplicationStatus::UnderReview);
+            $application->syncOriginalAttribute('status');
+
+            return true;
+        });
+    }
+
+    /**
+     * Approva una domanda in istruttoria: crea il sentiero, gli attacca il tipo,
+     * replica i media e rende definitivo il codice riservato.
+     *
+     * E' la decisione dell'istruttoria, e la usano tutti i punti da cui la si
+     * prende: l'Action di Nova e lo strumento di prova del canale dello shard.
+     * Sta qui e non nell'Action perche' e' una regola del dominio, non della
+     * sua interfaccia (oc:8567 la scriveva nell'Action, prima che ci fosse un
+     * secondo chiamante).
+     *
+     * La riga si legge sotto lock: due approvazioni concorrenti della stessa
+     * domanda creerebbero due sentieri sullo stesso codice. La seconda trova la
+     * domanda gia' `approved` e riceve l'eccezione.
+     *
+     * Il pattern segue ConvertUgcPoiToEcPoi (che esiste solo per i POI), con una
+     * divergenza deliberata: il legame verso il sentiero e' una chiave esterna
+     * vera nel registro (`trail_registry_codes.ec_track_id`), non una voce in
+     * properties.
+     *
+     * @param  int|null  $userId  chi approva: diventa l'autore del sentiero e
+     *                            dell'evento nella storia del codice
+     * @param  array{activities?: list<mixed>, difficulty?: array<string, string|null>, primary_activity?: string|null}  $choices
+     *                                                                                                                             le scelte dell'operatore (oc:9038): gli identifier delle attivita'
+     *                                                                                                                             confermate, il livello per famiglia di difficolta' (chiave: identifier
+     *                                                                                                                             della famiglia, valore: suffisso del termine) e l'attivita' primaria.
+     *                                                                                                                             Vuoto per un'istanza d'ufficio o per chi non le raccoglie: il sentiero
+     *                                                                                                                             nasce come prima, senza questi dati
+     * @return EcTrack il sentiero creato
+     *
+     * @throws InvalidTrailApplicationTransitionException se la domanda non e' in
+     *                                                    istruttoria, o non ha un
+     *                                                    codice riservato libero
+     * @throws InvalidTrailChoicesException se le scelte non si possono scrivere: la
+     *                                      transazione torna indietro e la domanda
+     *                                      resta in istruttoria
+     */
+    public function approve(TrailApplication $application, ?int $userId = null, array $choices = []): EcTrack
+    {
+        $track = DB::transaction(function () use ($application, $userId, $choices): EcTrack {
+            /** @var TrailApplication $locked */
+            $locked = $application->newQuery()
+                ->whereKey($application->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Approvare due volte, o approvare un'istanza respinta,
+            // significherebbe un secondo sentiero sullo stesso codice.
+            if ($locked->status !== TrailApplicationStatus::UnderReview) {
+                throw InvalidTrailApplicationTransitionException::forAction($locked->status, 'approvare');
+            }
+
+            $code = $locked->activeCode;
+
+            if ($code === null || $code->ec_track_id !== null) {
+                throw InvalidTrailApplicationTransitionException::forAction($locked->status, 'approvare senza un codice riservato libero');
+            }
+
+            $track = $this->createTrackFromApplication($locked, $userId);
+
+            $this->copyApplicationMedia($locked, $track);
+            $this->attachTrailType($track);
+            $decision = $this->attachChoices($track, $choices);
+
+            $this->confirm($code, $track, $userId);
+
+            $locked->update([
+                'status' => TrailApplicationStatus::Approved,
+                'properties' => $this->withApprovalDecision($locked->properties ?? [], $decision),
+            ]);
+
+            return $track;
+        });
+
+        $application->setAttribute('status', TrailApplicationStatus::Approved);
+        $application->syncOriginalAttribute('status');
+
+        // Fuori dalla transazione, e non prima: la catena e' fatta di job in
+        // coda, e dentro la transazione lavorerebbero su dati non ancora
+        // committati. E' esattamente cio' che EcTrackObserver avrebbe chiamato
+        // su un `created` (src/Observers/EcTrackObserver.php), che l'INSERT
+        // diretto non fa scattare: quota, dislivelli, pendenze, tassonomie
+        // territoriali, mappe vettoriali e indice di ricerca.
+        app(EcTrackService::class)->createDataChain($track);
+
+        return $track;
+    }
+
+    /**
+     * Respinge una domanda in istruttoria e libera il numero riservato.
+     *
+     * La liberazione e' sempre conseguenza di un atto, mai un'operazione a se':
+     * per questo la causa (`application_rejected`) finisce nella storia del
+     * codice, e per questo il registro non espone una action «Libera numero».
+     *
+     * La guardia sullo stato vive qui, non solo nell'interfaccia: su
+     * un'istanza gia' approvata la respinta libererebbe un numero ASSEGNATO,
+     * che resterebbe legato al suo sentiero e tornerebbe proponibile a una
+     * seconda domanda. La guardia di release() non basta, perche' accetta
+     * legittimamente anche un codice assegnato: serve al deaccatastamento.
+     *
+     * @param  string  $reason  il motivo, visibile al richiedente: dice cosa
+     *                          correggere nella nuova domanda (oc:8567)
+     *
+     * @throws InvalidTrailApplicationTransitionException se la domanda non e' in istruttoria
+     */
+    public function reject(TrailApplication $application, string $reason, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($application, $reason, $userId): void {
+            /** @var TrailApplication $locked */
+            $locked = $application->newQuery()
+                ->whereKey($application->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== TrailApplicationStatus::UnderReview) {
+                throw InvalidTrailApplicationTransitionException::forAction($locked->status, 'respingere');
+            }
+
+            $code = $locked->activeCode;
+
+            if ($code !== null) {
+                $this->release($code, 'application_rejected', $userId);
+            }
+
+            $locked->update([
+                'status' => TrailApplicationStatus::Rejected,
+                'closure_reason' => $reason,
+            ]);
+        });
+
+        $application->setAttribute('status', TrailApplicationStatus::Rejected);
+        $application->setAttribute('closure_reason', $reason);
+        $application->syncOriginalAttributes(['status', 'closure_reason']);
+    }
+
+    /**
+     * Chiude una domanda ancora in compilazione, su decisione dello sportello
+     * che l'ha aperta: il richiedente ha ritirato, la pratica e' stata
+     * dichiarata non procedibile, o l'istruttoria dello sportello ha dato
+     * esito negativo (oc:9062). Il numero che la domanda aveva prenotato
+     * torna disponibile per il suo settore.
+     *
+     * Solo dalla compilazione: dopo la trasmissione la domanda e' nello spazio
+     * di Forestas, e da li' la decidono approve() e reject().
+     *
+     * Ripetibile come confirmCompilation(): su una domanda gia' annullata non
+     * solleva e restituisce `false`, perche' chi ritenta dopo un timeout di
+     * rete non deve credere di non aver chiuso niente. La motivazione della
+     * prima chiamata non si sovrascrive: quella chiamata non decide piu'
+     * nulla.
+     *
+     * @param  string|null  $closureReason  il motivo, facoltativo: a differenza
+     *                                      del respingimento, che deve dire al
+     *                                      richiedente cosa correggere, qui la
+     *                                      pratica e' chiusa anche dall'altra parte
+     * @return bool `true` se l'ha chiusa questa chiamata, `false` se lo era gia'
+     *
+     * @throws InvalidTrailApplicationTransitionException se la domanda non e' in compilazione
+     */
+    public function cancel(TrailApplication $application, ?string $closureReason = null, ?int $userId = null): bool
+    {
+        $cancelledNow = DB::transaction(function () use ($application, $closureReason, $userId): bool {
+            /** @var TrailApplication|null $locked */
+            $locked = $application->newQuery()
+                ->whereKey($application->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                // Cancellata fra la chiamata e il lock: come in
+                // confirmCompilation(), e' un fatto del dominio.
+                throw (new ModelNotFoundException)->setModel(TrailApplication::class, [$application->getKey()]);
+            }
+
+            if ($locked->status === TrailApplicationStatus::Cancelled) {
+                return false;
+            }
+
+            if ($locked->status !== TrailApplicationStatus::UnderCompilation) {
+                throw InvalidTrailApplicationTransitionException::forAction($locked->status, 'annullare');
+            }
+
+            $code = $locked->activeCode;
+
+            // Il codice attivo puo' non esserci — una sostituzione lo ha gia'
+            // liberato — e release() invece lo pretende.
+            if ($code !== null) {
+                $this->release($code, 'application_cancelled', $userId);
+            }
+
+            $locked->update([
+                'status' => TrailApplicationStatus::Cancelled,
+                'closure_reason' => $closureReason,
+            ]);
+
+            return true;
+        });
+
+        if ($cancelledNow) {
+            $application->setAttribute('status', TrailApplicationStatus::Cancelled);
+            $application->setAttribute('closure_reason', $closureReason);
+            $application->syncOriginalAttributes(['status', 'closure_reason']);
+        }
+
+        return $cancelledNow;
+    }
+
+    /**
+     * La geometria si copia dall'istanza al sentiero SENZA passare da
+     * Eloquent: le due colonne sono dello stesso tipo (`geography`,
+     * `multiLineStringz`), quindi la copia e' diretta. Non e' un
+     * `EcTrack::create()` seguito da un UPDATE perche' `ec_tracks.geometry` e'
+     * NOT NULL senza default: la riga non puo' nascere senza geometria.
+     *
+     * Il nome si scrive poi via Eloquent (`saveQuietly()`, senza far scattare
+     * gli observer): la colonna e' tradotta, e la codifica la conosce solo il
+     * modello. La catena degli observer viene invocata da approve(), dopo il
+     * commit.
+     *
+     * Le `properties` dell'istanza (anagrafica del proponente, protocollo)
+     * vengono riportate sul sentiero: e' l'unico posto dove quei dati vivono.
+     * I dati dell'API non sono fra queste — stanno nella colonna `api_data`,
+     * fuori da `properties`, proprio perche' da qui non devono passare: il
+     * sentiero pubblicato serve le sue properties per intero nell'API e nel
+     * GeoJSON (oc:8960).
+     */
+    protected function createTrackFromApplication(TrailApplication $application, ?int $userId): EcTrack
+    {
+        $table = config('wm-package.ec_track_table', 'ec_tracks');
+        $appId = $application->properties['app_id'] ?? App::query()->min('id');
+
+        $properties = $application->properties ?? [];
+        $properties['trail_application_id'] = $application->id;
+
+        $id = DB::selectOne(
+            <<<SQL
+            INSERT INTO {$table} (name, app_id, user_id, properties, geometry, created_at, updated_at)
+            SELECT :name, :app_id, :user_id, :properties::jsonb, geometry, now(), now()
+            FROM trail_applications WHERE id = :application_id
+            RETURNING id
+            SQL,
+            [
+                'name' => (string) $application->name,
+                'app_id' => $appId,
+                'user_id' => $userId,
+                'properties' => json_encode($properties),
+                'application_id' => $application->id,
+            ],
+        )->id;
+
+        $track = EcTrack::findOrFail($id);
+        $track->name = $application->name;
+        $track->saveQuietly();
+
+        return $track;
+    }
+
+    /**
+     * Scrive sul sentiero le attivita', le difficolta' e l'attivita' primaria che
+     * l'operatore ha confermato (oc:9038). Gira dentro la transazione di
+     * approve().
+     *
+     * Divergenza voluta da attachTrailType(): li' un termine mancante si
+     * registra e si prosegue, e in locale nascono sentieri senza tipo che
+     * nessuno nota. Qui l'operatore ha confermato un dato preciso: se non si
+     * puo' scrivere l'approvazione si ferma con un'eccezione, cosi' la
+     * transazione torna indietro e l'istanza resta in istruttoria.
+     *
+     * Tutto sta dentro `withoutSyncingToSearch()`: senza, il
+     * TaxonomyTermableObserver indicizzerebbe in modo sincrono (in locale
+     * `scout.queue` e' false) un sentiero non ancora committato, e un rollback
+     * lascerebbe su Elasticsearch un documento fantasma. L'indicizzazione
+     * parte da createDataChain(), dopo il commit. Si silenziano la classe del
+     * package e quella reale del sentiero, che in uno shard puo' essere una
+     * sottoclasse.
+     *
+     * Regole su cosa si scrive:
+     * - la primaria deve essere fra le attivita' confermate: l'operatore puo'
+     *   cambiare le attivita' dopo aver scelto la primaria, e il campo non si
+     *   ripulisce da solo;
+     * - i livelli delle famiglie senza nessuna attivita' confermata si
+     *   ignorano: il prefill di una famiglia nascosta puo' arrivare valorizzato.
+     *
+     * @param  array{activities?: list<mixed>, difficulty?: array<string, string|null>, primary_activity?: string|null}  $choices
+     * @return array{activities: list<string>, difficulty: array<string, string>, primary_activity: string|null}
+     *                                                                                                           la decisione cosi' com'e' stata scritta, dopo la normalizzazione:
+     *                                                                                                           e' quella che approve() conserva sull'istanza
+     */
+    protected function attachChoices(EcTrack $track, array $choices): array
+    {
+        $activities = array_values(array_unique(array_filter(
+            // Il filtro serve: i valori arrivano dalla request (Nova, SUS) e il tipo
+            // degli elementi non e' garantito, possono essere interi o null.
+            (array) ($choices['activities'] ?? []),
+            fn ($value) => is_string($value) && $value !== '',
+        )));
+        $primary = $choices['primary_activity'] ?? null;
+        $primary = is_string($primary) && $primary !== '' ? $primary : null;
+
+        if ($primary !== null && ! in_array($primary, $activities, true)) {
+            throw InvalidTrailChoicesException::primaryNotConfirmed($primary);
+        }
+
+        $confirmedFamilies = array_values(array_unique(array_filter(array_map(
+            fn (string $activity) => DifficultyMatchesActivities::activityFamilies()[$activity] ?? null,
+            $activities,
+        ))));
+
+        $termIdentifiers = [];
+        $difficulty = [];
+
+        foreach ((array) ($choices['difficulty'] ?? []) as $family => $level) {
+            if (! is_string($level) || $level === '' || ! in_array($family, $confirmedFamilies, true)) {
+                continue;
+            }
+
+            $termIdentifiers[] = "{$family}-{$level}";
+            $difficulty[$family] = $level;
+        }
+
+        $decision = [
+            'activities' => $activities,
+            'difficulty' => $difficulty,
+            'primary_activity' => $primary,
+        ];
+
+        if ($primary !== null) {
+            $taxonomy = config('wm-package.features.trail_registry.primary_activity_taxonomy', 'primary-activity');
+            $termIdentifiers[] = "{$taxonomy}-{$primary}";
+        }
+
+        $activityRows = TaxonomyActivity::query()->whereIn('identifier', $activities)->get()->keyBy('identifier');
+
+        foreach ($activities as $identifier) {
+            if (! $activityRows->has($identifier)) {
+                throw InvalidTrailChoicesException::missingActivity($identifier);
+            }
+        }
+
+        $terms = TaxonomyTerm::query()->whereIn('identifier', $termIdentifiers)->get()->keyBy('identifier');
+
+        foreach ($termIdentifiers as $identifier) {
+            if (! $terms->has($identifier)) {
+                throw InvalidTrailChoicesException::missingTerm($identifier);
+            }
+        }
+
+        if ($activities === [] && $termIdentifiers === []) {
+            return $decision;
+        }
+
+        // Il sentiero e' appena nato: non ha una primaria da sostituire, e
+        // attach non puo' produrne una seconda. La famiglia e' a scelta singola.
+        $write = function () use ($track, $activityRows, $terms): void {
+            if ($activityRows->isNotEmpty()) {
+                $track->taxonomyActivities()->syncWithoutDetaching($activityRows->pluck('id')->all());
+            }
+
+            if ($terms->isNotEmpty()) {
+                $track->taxonomyTerms()->syncWithoutDetaching($terms->pluck('id')->all());
+            }
+        };
+
+        EcTrack::withoutSyncingToSearch(fn () => $track::withoutSyncingToSearch($write));
+
+        return $decision;
+    }
+
+    /**
+     * Fonde nelle `properties` dell'istanza la decisione presa in approvazione
+     * e il momento in cui e' stata presa (oc:9038).
+     *
+     * Si fonde e non si rimpiazza: in `properties` vivono gia' `dem_data`,
+     * `manual_data` e `app_id`, e un array costruito da zero le cancellerebbe.
+     *
+     * Questa scrittura sta DOPO createTrackFromApplication(), e deve restarci:
+     * quel metodo copia le `properties` dell'istanza sul sentiero, quindi la
+     * decisione resta sulla domanda e non finisce nelle properties del sentiero
+     * appena creato. E' voluto: sul sentiero il dato vive come relazione
+     * (attachChoices()), non come chiave. Spostarla prima della copia
+     * porterebbe un secondo dato, che diverge dal primo alla prima modifica.
+     *
+     * `approved_at` e' ISO 8601 con offset (es. 2026-11-24T10:15:00+00:00),
+     * perche' lo legge il SUS via JSON. Le quattro chiavi si scrivono sempre,
+     * anche per un'istanza d'ufficio senza scelte: lista vuota e `null` dicono
+     * «nessuna scelta», e chi legge non deve distinguere chiave assente da vuota.
+     *
+     * @param  array<string, mixed>  $properties
+     * @param  array{activities: list<string>, difficulty: array<string, string>, primary_activity: string|null}  $decision
+     * @return array<string, mixed>
+     */
+    protected function withApprovalDecision(array $properties, array $decision): array
+    {
+        return array_merge($properties, [
+            'approved_activities' => $decision['activities'],
+            'approved_difficulty' => $decision['difficulty'],
+            'approved_primary_activity' => $decision['primary_activity'],
+            'approved_at' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Il tipo va attaccato dall'approvazione e non lasciato all'operatore.
+     *
+     * L'identificatore e' un dato dello shard, non del package: se non e'
+     * configurato o la tassonomia non esiste si registra un avviso e si
+     * prosegue — non e' un motivo per far cadere l'approvazione.
+     */
+    protected function attachTrailType(EcTrack $track): void
+    {
+        $identifier = config('wm-package.features.trail_registry.trail_type_identifier');
+
+        if (! $identifier) {
+            Log::warning('trail_registry: identificatore del tipo sentiero non configurato', [
+                'config' => 'wm-package.features.trail_registry.trail_type_identifier',
+                'ec_track_id' => $track->id,
+            ]);
+
+            return;
+        }
+
+        $activity = TaxonomyActivity::where('identifier', $identifier)->first();
+
+        if ($activity === null) {
+            Log::warning('trail_registry: tassonomia del tipo sentiero non trovata', ['identifier' => $identifier]);
+
+            return;
+        }
+
+        $track->taxonomyActivities()->syncWithoutDetaching([$activity->id]);
+    }
+
+    /**
+     * La copia e' per allegato e cattura `\Throwable`, non `\Exception`: un
+     * file che non si copia non deve far cadere l'intera approvazione.
+     * `TrailApplication::getMorphClass()` (vedi la sua classdoc) restituisce il
+     * nome di classe reale, quindi la lettura di `$application->media` non
+     * solleva errori di polimorfismo e non ha bisogno di un proprio try/catch.
+     *
+     * `Media::copy()` invece di `replicate()`: copia anche il file sul disco,
+     * mentre la replica della sola riga lascerebbe un allegato che punta al
+     * file dell'istanza.
+     */
+    protected function copyApplicationMedia(TrailApplication $application, EcTrack $track): void
+    {
+        foreach ($application->media as $item) {
+            // Gli allegati dell'istanza sono documenti dell'istruttoria e non
+            // vanno sul sentiero pubblicato (oc:8960).
+            if (in_array($item->collection_name, TrailApplication::COLLECTIONS_NOT_COPIED_ON_APPROVAL, true)) {
+                continue;
+            }
+
+            try {
+                $item->copy($track, $item->collection_name, $item->disk);
+            } catch (\Throwable $e) {
+                Log::error('trail_registry: copia media fallita -> '.$e->getMessage());
+            }
+        }
+    }
+
+    /**
      * Guardia sulle transizioni di stato lecite: e' l'unica documentazione
      * eseguibile del ciclo di vita del codice, e per questo vive in un solo
      * punto invece di essere ripetuta in ciascun metodo. Ogni metodo che
@@ -902,6 +1477,50 @@ class TrailRegistryService
         );
 
         return $row->wkt;
+    }
+
+    /**
+     * I campi che ci sono ma portano un valore che il modulo non ammette.
+     *
+     * E' il controllo che la compilazione in piu' riprese rende necessario.
+     * Finche' l'unica porta era la consegna intera, la validazione girava li'
+     * e qui bastava contare cosa mancava; ora che la domanda si riempie un
+     * pezzo per volta, la conferma e' l'ultimo punto in cui si puo' guardare
+     * il fascicolo tutto insieme — ed e' anche l'unico che vede i vincoli fra
+     * campi consegnati in momenti diversi.
+     *
+     * Le regole sono quelle dello schema, prese cosi' come sono: qui
+     * l'obbligatorieta' vale davvero, ed e' il metro della conferma.
+     *
+     * @return array<string, list<string>> errori per campo
+     */
+    protected function invalidValues(TrailApplication $application): array
+    {
+        $apiData = (array) ($application->api_data ?? []);
+        $schema = app(ApplicationSchema::class);
+
+        $rules = $schema->rules();
+
+        foreach (ApplicationSchema::PLAUSIBLE_RANGES as $field => [$min, $max]) {
+            if (isset($rules[$field])) {
+                $rules[$field][] = "between:{$min},{$max}";
+            }
+        }
+
+        $validator = Validator::make($apiData, $rules, $schema->validationMessages());
+        $errors = $validator->errors()->messages();
+
+        // I vincoli fra campi: la primaria dentro le attivita' proposte, le
+        // difficolta' sulle attivita' dichiarate. Qui non c'e' nessuna
+        // chiamata HTTP dietro, ed e' il motivo per cui quelle regole vivono
+        // in una classe a parte.
+        $skip = array_keys($errors);
+
+        foreach (app(ApplicationConsistency::class)->valueErrors($apiData, $skip) as $field => $messages) {
+            $errors[$field] = array_merge($errors[$field] ?? [], $messages);
+        }
+
+        return $errors;
     }
 
     protected function isUniqueViolation(QueryException $e): bool
