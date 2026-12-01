@@ -103,6 +103,15 @@ contenuto non proposti: il dev ha chiesto di saltarli.
 - **Scartato:** far girare PHPStan come nella CI del package prima del commit: il package in locale
   non ha un `vendor` proprio, e la CI del package controlla comunque la PR.
 
+### 2026-12-01 — PHPStan del package: la CI non lo esegue
+La voce «Bypass del blocco PHPStan al review-gate» dice, fra le alternative scartate, che «la CI del
+package controlla comunque la PR»: non è vero, ed era un'affermazione dell'agente. Il workflow
+`phpstan.yml` di wm-package è `disabled_manually` su GitHub (`.claude/rules/test.md` del package,
+aggiornata da `develop` il 30/11). Il controllo che vale è quello che la regola indica: l'esito
+filtrato sui file toccati. Fatto così al review-gate: 0 errori sulle righe del diff e sui quattro file
+nuovi; i 18 errori di `AppConfigService.php` e `WmPackageServiceProvider.php` stanno su righe non
+toccate. La PR passerà comunque dal workflow `run-tests` del package, che invece gira.
+
 ## Messa in opera
 
 Su dev e su UAT, dopo merge e deploy, la fa un `Administrator` (in forestas sia la Resource `App`
