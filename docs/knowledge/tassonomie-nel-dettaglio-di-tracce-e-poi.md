@@ -28,7 +28,7 @@ Esempio, dalla traccia 326 di forestas (DB di dev):
 "taxonomies": {
   "activity": [
     {"identifier": "mtb", "name": {"it": "Mountain Bike", "en": "Mountain Bike"}},
-    {"identifier": "hiking", "name": {"it": "Alte vie", "en": "High routes"}}
+    {"identifier": "hiking", "name": {"it": "Escursionismo", "en": "Hiking"}}
   ],
   "where": [
     {"identifier": "R7361997", "name": {"en": "Sardegna"}, "admin_level": 4},

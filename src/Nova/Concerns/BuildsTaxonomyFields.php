@@ -373,10 +373,10 @@ trait BuildsTaxonomyFields
                             ->map(fn ($id) => (int) $id)
                             ->all();
 
-                        // Si tocca solo ciò che il campo offriva: una riga nascosta — i tipi di
-                        // percorso fra le attività, per dire — non è stata «deselezionata»
-                        // dall'utente, semplicemente non gli è mai stata mostrata, e staccarla
-                        // cancellerebbe un dato che nessuno ha chiesto di togliere (oc:8910).
+                        // Si tocca solo ciò che il campo offriva: una riga dichiarata `hidden` non è
+                        // stata «deselezionata» dall'utente, semplicemente non gli è mai stata
+                        // mostrata, e staccarla cancellerebbe un dato che nessuno ha chiesto di
+                        // togliere (oc:8910).
                         $current = array_values(array_intersect($current, $allowed));
 
                         // Solo le differenze: ciò che resta non si tocca, così il pivot conserva
@@ -401,8 +401,8 @@ trait BuildsTaxonomyFields
      * Le tassonomie storiche da mostrare come tassonomie.
      *
      * Di base sono quelle della configurazione del package. Uno shard la ridefinisce quando deve
-     * aggiungerne una propria o nascondere righe che in quella tassonomia non ci dovrebbero
-     * stare: su Forestas, per esempio, i tipi di percorso finiti fra le attività.
+     * aggiungerne una propria o nascondere, con `hidden`, righe che in quella tassonomia non
+     * vanno offerte all'utente.
      *
      * @return array<int, array<string, mixed>>
      */
