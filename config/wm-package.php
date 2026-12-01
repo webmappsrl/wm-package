@@ -304,6 +304,18 @@ return [
                 // riferimento quel comportamento non avrebbe appiglio, quindi
                 // le due cose vanno insieme e non si configurano separate.
                 'require_reference' => env('WM_TRAIL_REGISTRY_REQUIRE_REFERENCE', false),
+
+                // Le classificazioni del sentiero che la lettura della domanda
+                // restituisce in `approved_data`, a domanda approvata: chiave
+                // della risposta => identifier della famiglia di tassonomia.
+                //
+                // Vuoto di default, e lo shard ci mette le sue: quali
+                // classificazioni esistano dipende dal Catasto, non dal
+                // package. Su forestas sono lo stato di accatastamento, che e'
+                // una famiglia dichiarata li', e la percorribilita', che il
+                // package installa ma il cui identifier resta configurabile
+                // (oc:9084).
+                'track_taxonomies' => [],
             ],
 
             // Comandi artisan del dominio: registrati solo a dominio acceso.
