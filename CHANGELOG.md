@@ -1,5 +1,53 @@
 # Changelog
 
+## [1.7.0](https://github.com/webmappsrl/wm-package/compare/v1.6.3...v1.7.0) (2026-12-01)
+
+
+### Features
+
+* **oc:8932:** related_url su EcTrack, copertina solo immagini, tassonomie storiche per modello ([#325](https://github.com/webmappsrl/wm-package/issues/325)) ([f05142f](https://github.com/webmappsrl/wm-package/commit/f05142f7be6a1d5831b5a8c7b192d2bc43f3a333))
+* **oc:8944:** bottone copia web component sulla detail view della EcTrack ([#318](https://github.com/webmappsrl/wm-package/issues/318)) ([03fad5f](https://github.com/webmappsrl/wm-package/commit/03fad5f4d0805741ced63e9dbc3582804e6d533b))
+* **oc:8959:** didascalia, autore e credits delle foto ([#329](https://github.com/webmappsrl/wm-package/issues/329)) ([9621770](https://github.com/webmappsrl/wm-package/commit/9621770b3131a4395d7d9da72993ae611da829f2))
+* **oc:8959:** etichette in LABELS del config.json e termini con i soli campi usati ([#328](https://github.com/webmappsrl/wm-package/issues/328)) ([4bac250](https://github.com/webmappsrl/wm-package/commit/4bac250428932e3ef37f44386fe0805e16cd6e70))
+* **oc:8959:** properties.taxonomies nel dettaglio di tracce e POI ([#326](https://github.com/webmappsrl/wm-package/issues/326)) ([05ec3f5](https://github.com/webmappsrl/wm-package/commit/05ec3f57ef4d27f7307389a15d6f42fbf9de65aa))
+* **oc:8960:** l'istanza che arriva dal SUS ([#327](https://github.com/webmappsrl/wm-package/issues/327)) ([36ff4c6](https://github.com/webmappsrl/wm-package/commit/36ff4c6b76f93dac16d48f7a90a3ad58da3617f3))
+* **oc:8968:** operazioni del fascicolo per il canale API — creazione, allegati, conferma e lettura ([#330](https://github.com/webmappsrl/wm-package/issues/330)) ([d066dc0](https://github.com/webmappsrl/wm-package/commit/d066dc0c5cd9fd216c097f23e2b49ac0a44d7ae0))
+* **oc:8981:** data di non accessibilità su EcTrack ([#338](https://github.com/webmappsrl/wm-package/issues/338)) ([3ae1629](https://github.com/webmappsrl/wm-package/commit/3ae162959fb1c032bb321a8280ec4c9ae40949bf))
+* **oc:8982:** opzione di stampa per App, mappa dal servizio di wm-tiles e niente interruttore per shard ([#347](https://github.com/webmappsrl/wm-package/issues/347)) ([a588928](https://github.com/webmappsrl/wm-package/commit/a58892881df29cacf547c4f8d907a924413560df))
+* **oc:8982:** opzione Print PDF solo al superAdmin, action di stampa solo dove la stampa è accesa ([#351](https://github.com/webmappsrl/wm-package/issues/351)) ([0fd6a5a](https://github.com/webmappsrl/wm-package/commit/0fd6a5a5c5bdd2f552f28723b42e9859b3654c43))
+* **oc:8982:** stampa PDF delle schede di tracce e POI ([#339](https://github.com/webmappsrl/wm-package/issues/339)) ([020d92e](https://github.com/webmappsrl/wm-package/commit/020d92e0362015175219f0210d159667915dcc0e))
+* **oc:8988:** filtri Nova sui termini delle tassonomie con il selettore di Choice ([#335](https://github.com/webmappsrl/wm-package/issues/335)) ([046e9f0](https://github.com/webmappsrl/wm-package/commit/046e9f0b50bc8ae129303eb123e1d1000daf5b63))
+* **oc:8989:** percorribilità dei sentieri nel dominio Catasto ([#336](https://github.com/webmappsrl/wm-package/issues/336)) ([c1fe8ce](https://github.com/webmappsrl/wm-package/commit/c1fe8ce216d05ba6335b7a8ff67bd03f9d21d989))
+* **oc:8997:** versioni del JSON della traccia su wmfe, con il metodo Stripe ([#340](https://github.com/webmappsrl/wm-package/issues/340)) ([8dc0a46](https://github.com/webmappsrl/wm-package/commit/8dc0a460b0e778f6c2723000d3b945225454feb9))
+* **oc:9001:** colori degli overlay con la trasparenza e creazione del Layer da una Taxonomy Where in LayerService ([#346](https://github.com/webmappsrl/wm-package/issues/346)) ([50c48e2](https://github.com/webmappsrl/wm-package/commit/50c48e26ac381a9ef8eb41e10400a96909683671))
+* **oc:9038:** attività primaria del sentiero, decisa all'approvazione dell'istanza ([#348](https://github.com/webmappsrl/wm-package/issues/348)) ([b2fc7d2](https://github.com/webmappsrl/wm-package/commit/b2fc7d272482525e19cb86d56ebd3e45126f8b89))
+* **oc:9039:** i soggetti dell'istanza sono liste di persone, e il canale accetta solo ciò che è concordato ([#352](https://github.com/webmappsrl/wm-package/issues/352)) ([8137888](https://github.com/webmappsrl/wm-package/commit/813788870d65c26ba31876cc4f0c2e6136fab16f))
+* **oc:9056:** la domanda si apre con poco e si completa in più riprese ([#354](https://github.com/webmappsrl/wm-package/issues/354)) ([20551cf](https://github.com/webmappsrl/wm-package/commit/20551cf0e302053b2947e275ac8e995009470f9c))
+* **oc:9061:** il canale rifiuta nome ed e-mail dei soggetti privati ([#355](https://github.com/webmappsrl/wm-package/issues/355)) ([2679a20](https://github.com/webmappsrl/wm-package/commit/2679a2067a9a1ab5b9eb5ba77f5b3f6c10fb348a))
+* **oc:9062:** il canale annulla una domanda in compilazione e libera il numero ([#358](https://github.com/webmappsrl/wm-package/issues/358)) ([e9bf17f](https://github.com/webmappsrl/wm-package/commit/e9bf17f8dcbc642cf14123713c7d03bc5b064d30))
+* **oc:9063:** le cinque fotografie diventano cinque allegati distinti ([#360](https://github.com/webmappsrl/wm-package/issues/360)) ([249d271](https://github.com/webmappsrl/wm-package/commit/249d2719c50f3dbe8a829e8cd51a1d85232e14ef))
+* **oc:9084:** gli stati del sentiero nella lettura della domanda, e i valori ammessi in tabella ([#361](https://github.com/webmappsrl/wm-package/issues/361)) ([9009a56](https://github.com/webmappsrl/wm-package/commit/9009a56e8b99b9684100821243147458f3f4c8c5))
+* seconda revisione dell'integrazione SUS — Catasto Sentieri ([6213527](https://github.com/webmappsrl/wm-package/commit/6213527ffcf2ff8d19919868869e23a4e6577fc9))
+* **trail-registry:** la lettura della domanda restituisce i dati dichiarati e gli allegati ([#332](https://github.com/webmappsrl/wm-package/issues/332)) ([879a4e1](https://github.com/webmappsrl/wm-package/commit/879a4e1e6ab422d50a50c46613b6dde34c08a50b))
+
+
+### Bug Fixes
+
+* la scrittura del JSON della traccia non muore più per contesa ([#343](https://github.com/webmappsrl/wm-package/issues/343)) ([2e500f9](https://github.com/webmappsrl/wm-package/commit/2e500f969d0bdfe82dbc8a78e81e7427e417a69a))
+* **oc:8953:** download GPX e KML di tracce e POI ([#324](https://github.com/webmappsrl/wm-package/issues/324)) ([fac5734](https://github.com/webmappsrl/wm-package/commit/fac573453c15a641c37d373884415554cb3951f6))
+* **oc:8958:** nome delle TaxonomyWhere modificabile per lingua in Nova ([#349](https://github.com/webmappsrl/wm-package/issues/349)) ([b4e25ab](https://github.com/webmappsrl/wm-package/commit/b4e25ab04976e64a8349f180755922af2f025896))
+* **oc:8967:** conversione UgcPoi in EcPoi con foto tramite Media::copy() ([#341](https://github.com/webmappsrl/wm-package/issues/341)) ([d6a25be](https://github.com/webmappsrl/wm-package/commit/d6a25be9796e09059c7b6dfe7736104535febbab))
+* **oc:8989:** la migration della percorribilità sospende Telescope ([#337](https://github.com/webmappsrl/wm-package/issues/337)) ([cb0be1f](https://github.com/webmappsrl/wm-package/commit/cb0be1fe36a89a137ad8f5d89524044835269f7b))
+* **oc:9050:** catene delle EcTrack senza elevation chart e con pubblicazione di ripiego ([#357](https://github.com/webmappsrl/wm-package/issues/357)) ([01e135b](https://github.com/webmappsrl/wm-package/commit/01e135b802d82e26cfa819ccc3d3b483e5ca9c28))
+* **oc:9071:** checkPermissionTo nelle policy di ruoli e permessi ([#359](https://github.com/webmappsrl/wm-package/issues/359)) ([5ac5cfd](https://github.com/webmappsrl/wm-package/commit/5ac5cfda854364a612c9e631d9bc38bbaab01c8a))
+* **test:** l'avatar ha bisogno di un'app, altrimenti il media viola la foreign key ([#345](https://github.com/webmappsrl/wm-package/issues/345)) ([dd96d81](https://github.com/webmappsrl/wm-package/commit/dd96d81d0081ce6e4b9e70fdc546399c28f98f62))
+* **test:** la suite del package torna verde, e con lei tre difetti del codice ([#344](https://github.com/webmappsrl/wm-package/issues/344)) ([b7dced5](https://github.com/webmappsrl/wm-package/commit/b7dced507701d98a3615d5e54fb6d17b1712676a))
+
+
+### Performance Improvements
+
+* **oc:8974:** le tassonomie storiche non si rileggono per ogni voce di un elenco ([#333](https://github.com/webmappsrl/wm-package/issues/333)) ([0851fb6](https://github.com/webmappsrl/wm-package/commit/0851fb6733ac573461d66124593ed60878b9c9dd))
+
 ## [1.6.3](https://github.com/webmappsrl/wm-package/compare/v1.6.2...v1.6.3) (2026-11-09)
 
 
