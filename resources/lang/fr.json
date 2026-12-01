@@ -165,5 +165,7 @@
     "users on the map": "utilisateurs sur la carte",
     "in the last 30 minutes": "au cours des 30 dernières minutes",
     "Updated at :time": "mis à jour à :time",
-    "All routes": "Tous les itinéraires"
+    "All routes": "Tous les itinéraires",
+    "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Utilisée dans les carrousels d'activités de l'accueil de l'app lorsqu'un élément n'a pas d'Image URL. Une seule image : un nouvel envoi remplace l'image actuelle.",
+    "If left empty: an activity uses the image uploaded on the activity, a POI type item stays without an image. If filled in, this URL is used.": "Si vide : une activité utilise l'image téléversée sur l'activité, un élément de type de POI reste sans image. Si renseigné, cette URL est utilisée."
 }

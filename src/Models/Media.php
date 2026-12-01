@@ -9,6 +9,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
 use Wm\WmPackage\Models\Interfaces\UserOwnedModelInterface;
 use Wm\WmPackage\Observers\LayerMediaObserver;
 use Wm\WmPackage\Observers\MediaObserver;
+use Wm\WmPackage\Observers\TaxonomyActivityMediaObserver;
 use Wm\WmPackage\Services\GeoJsonService;
 use Wm\WmPackage\Traits\HasPackageFactory;
 use Wm\WmPackage\Traits\OwnedByUserModel;
@@ -42,6 +43,7 @@ class Media extends SpatieMedia implements UserOwnedModelInterface
     {
         Media::observe(MediaObserver::class);
         Media::observe(LayerMediaObserver::class);
+        Media::observe(TaxonomyActivityMediaObserver::class);
     }
 
     public function author(): BelongsTo
