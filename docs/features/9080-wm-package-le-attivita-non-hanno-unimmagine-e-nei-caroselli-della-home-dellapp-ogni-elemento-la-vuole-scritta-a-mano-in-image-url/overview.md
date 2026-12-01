@@ -1,5 +1,5 @@
 > Ticket: oc:9080
-> Stato: approvata il 2026-12-01
+> Stato: chiusa il 2026-12-01 · approvata il 2026-12-01
 
 # wm-package: le attività non hanno un'immagine, e nei caroselli della home dell'app ogni elemento la vuole scritta a mano in Image URL
 
@@ -9,7 +9,7 @@ Una `TaxonomyActivity` può avere un'immagine, facoltativa, caricata dalla sua R
 l'immagine di un `Layer`. Nei caroselli delle attività della home dell'app (layout
 `horizontal_scroll_activities` del campo `config_home` della Resource `App`), un elemento con il
 field `Image URL` vuoto esce nel `config.json` con la thumbnail 400×200 dell'immagine della sua
-attività. Un elemento con `Image URL` compilato esce con quel valore, come oggi.
+attività. Un elemento con `Image URL` compilato esce con quel valore, come prima di questo lavoro.
 
 L'URL dell'attività si aggiunge quando si scrive il `config.json`, non si salva in `config_home`:
 nel form dell'App il field resta vuoto, e il carosello segue l'immagine attuale dell'attività.
@@ -21,8 +21,9 @@ continuano a leggere un URL in `image_url`.
 
 ## Perché
 
-Nella home dell'app ci sono caroselli orizzontali delle attività, e ogni elemento oggi vuole
-l'URL di un'immagine scritto a mano. Su Geohub le tassonomie avevano un'immagine, il package no.
+Nella home dell'app ci sono caroselli orizzontali delle attività, e prima di questo lavoro ogni
+elemento voleva l'URL di un'immagine scritto a mano. Su Geohub le tassonomie avevano un'immagine,
+il package no.
 
 *Fonte:* scrum del 01/12/2026, call delle 08:23, Giuseppe: «In automatico prende l'immagine della
 tassonomia», e «quell'URL immagine rimane». Call delle 10:30, Giuseppe: «ora al momento mettila
@@ -68,63 +69,66 @@ Oggi, in `wm-package`:
   un'immagine facoltativa, nella collection `default` del model, come il field `Image` della
   Resource `Layer`. L'immagine è una sola: caricarne una nuova sostituisce la precedente. Le altre
   tassonomie non hanno il field.
+  - Verifica: [TaxonomyActivityImageTest.php](../../../tests/Feature/TaxonomyActivityImageTest.php) › `keeps a single image on an activity: a new upload replaces the previous one`
+  - Verifica: [TaxonomyActivityImageTest.php](../../../tests/Feature/TaxonomyActivityImageTest.php) › `shows a single-image field on the default collection in the TaxonomyActivity resource`
 - <a id="r2"></a>**R2** — Nel `config.json`, un elemento di un box `horizontal_scroll` con
   `item_type: "activities"` e `image_url` vuoto in `config_home` esce con l'URL della thumbnail
   400×200 dell'immagine della sua attività. Se l'attività non ha un'immagine, o la thumbnail non è
   ancora stata generata, `image_url` resta `""`, come oggi.
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `uses the activity thumbnail when the item image_url is empty`
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `leaves image_url empty while the thumbnail is not generated yet`
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `leaves image_url empty when the activity has no image`
 - <a id="r3"></a>**R3** — Un elemento con `Image URL` compilato esce con quel valore, anche se
   l'attività ha un'immagine. Un valore fatto di soli spazi vale come vuoto.
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `keeps the manual image_url when it is filled in`
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `treats a whitespace-only image_url as empty`
 - <a id="r4"></a>**R4** — L'URL dell'attività non si salva in `config_home`: dopo il salvataggio
   dell'App il field `Image URL` di quell'elemento resta vuoto nel form.
+  - Verifica: [AppConfigHomeHorizontalScrollTest.php](../../../tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php) › `stores an empty image_url in config_home when the activity has an image`
 - <a id="r5"></a>**R5** — Quando a un'attività si aggiunge, si sostituisce o si toglie l'immagine,
   il `config.json` di ogni App che ha quell'attività in un carosello `horizontal_scroll_activities`
   si riscrive: quando la thumbnail 400×200 è stata generata, se l'immagine è nuova; subito, se è
   stata tolta. Non si aspetta un ritardo fisso.
+  - Verifica: [TaxonomyActivityImageConfigRefreshTest.php](../../../tests/Feature/TaxonomyActivityImageConfigRefreshTest.php) › `dispatches UpdateAppConfigJob for each app using the activity when its 400x200 thumbnail is completed`
+  - Verifica: [TaxonomyActivityImageConfigRefreshTest.php](../../../tests/Feature/TaxonomyActivityImageConfigRefreshTest.php) › `dispatches UpdateAppConfigJob when the activity image is deleted`
+  - Verifica: a mano — agente e dev, 2026-12-01: in locale, immagine caricata sull'attività `hiking` e `Image URL` svuotato; Horizon ha eseguito `PerformConversionsJob` e subito dopo `UpdateAppConfigJob`, e il `config.json` su MinIO ha l'URL `…/media/97360/conversions/dolomiti-1200x630-thumbnail_400_200.jpg`, che risponde 200
 - <a id="r6"></a>**R6** — Le chiavi del `config.json` e la forma del box `horizontal_scroll` non
   cambiano. Il carosello dei tipi di POI (`horizontal_scroll_poi_types`) resta com'è.
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `keeps the horizontal_scroll box keys unchanged`
+  - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `does not touch poi_types items`
 - <a id="r7"></a>**R7** — [UX] L'help del field `Image URL` degli elementi dei caroselli delle
   tassonomie dice cosa succede quando resta vuoto: per un'attività si usa l'immagine
   dell'attività, per un tipo di POI l'elemento resta senza immagine. L'help del field immagine di
   `TaxonomyActivity` dice dove viene usata. I testi nuovi sono in tutte le lingue di
   `resources/lang/` (de, en, es, fr, it).
+  - Verifica: [AppConfigHomeHorizontalScrollTest.php](../../../tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php) › `explains in the Image URL help what happens when it is left empty`
+  - Verifica: [TaxonomyActivityImageTest.php](../../../tests/Feature/TaxonomyActivityImageTest.php) › `shows a single-image field on the default collection in the TaxonomyActivity resource`
 - <a id="r8"></a>**R8** — Tutto il lavoro sta in `wm-package`, senza migrazioni: la tabella `media`
   è polimorfica. Lo shard forestas riceve solo il nuovo puntatore del submodule.
+  - Verifica: a mano — agente, 2026-12-01: `git diff --stat develop -- database/` vuoto; in forestas `php artisan wm-package:publish-missing-migrations --dry-run` dice «Tutti gli stub wm-package obbligatori risultano allineati al database»
 
 ## Rischi
 
 Dalla challenge del 2026-12-01: 17 punti, verificati sul codice e sui dati di UAT e dev. Quattro
-reali, gestiti così:
+reali, tre superati dal lavoro e uno aperto:
 
-- **Thumbnail non ancora pronta.** Le conversion sono in coda sulla coda `default`, la stessa
-  delle foto importate, e `MediaService::getThumbnailUrl()` costruisce l'URL senza controllare che
-  il file esista. Con un ritardo fisso il `config.json` potrebbe pubblicare un URL che risponde
-  404, e `wm-core` (`box.component.html`) mostrerebbe un'immagine rotta invece della foto di
-  ripiego. Mitigazione: [R2](#r2) e [R5](#r5), riscrittura a conversion finita
-  (`ConversionHasBeenCompletedEvent` di Spatie) e `image_url` vuoto finché la thumbnail non c'è.
-- **Più immagini sulla stessa attività.** La collection `default` di `GeometryModel` non è
-  `singleFile()`, e il field di Ebess accetta più file. Mitigazione: [R1](#r1), collection
-  `default` registrata `singleFile()` su `TaxonomyActivity`.
-- **Help condiviso fra i due caroselli.** `HorizontalScrollItemRepeatable` serve sia
-  `horizontal_scroll_activities` sia `horizontal_scroll_poi_types`, e un elemento ricaricato non sa
-  a quale layout appartiene. Mitigazione: [R7](#r7), un help valido per tutti e due. Dal form
-  l'editor continua a non vedere quale immagine uscirà: la detail view dell'App non mostra gli
-  elementi (bug precedente, commentato in `src/Nova/App.php`).
-- **Su dev e UAT non si vede niente senza toccare dati veri.** I 7 elementi del carosello delle
-  attività hanno l'`Image URL` scritto a mano, e su dev puntano ai file di UAT. Mitigazione: messa
-  in opera su tutti e due gli ambienti, fatta da un `Administrator` (in forestas sia la Resource
-  `App` sia le tassonomie sono solo sue): si salvano in `notes.md` i 7 URL di oggi, si carica su
-  ogni attività il file che usa oggi il suo elemento, si svuotano i 7 `Image URL`, si controlla il
-  `config.json` pubblicato. Gli URL salvati servono anche per tornare indietro: senza la feature,
-  gli elementi svuotati uscirebbero con `""`. Il reset notturno di UAT non tocca né
-  `taxonomy_activities` né la tabella `media` (`.claude/rules/import-sardegna-sentieri.md` di
-  forestas, «Le attività invece non si troncano»), quindi le immagini caricate restano.
+- **Thumbnail non ancora pronta**: superato con [R2](#r2) e [R5](#r5). Il `config.json` si
+  riscrive a conversion finita, e finché la thumbnail non c'è l'elemento esce con `""`.
+- **Più immagini sulla stessa attività**: superato con [R1](#r1), collection `default`
+  `singleFile()`.
+- **Help condiviso fra i due caroselli**: superato con [R7](#r7), un help valido per tutti e due.
+  Resta che la detail view dell'App non mostra gli elementi dei caroselli (bug precedente): è nel
+  Follow-up di [notes.md](notes.md).
+- **Su dev e UAT non si vede niente senza toccare dati veri**: aperto. È la messa in opera dopo
+  merge e deploy, Task 6 di [plan.md](plan.md), con i 7 URL del 2026-12-01 salvati in
+  [notes.md](notes.md), sezione «Messa in opera».
 
 Ipotetici, lasciati com'erano: un Editor che svuota l'`Image URL` senza poter caricare l'immagine
-(non in forestas); il media con l'`app_id` della prima App, che dipende dall'esistenza di quell'App
-e dell'utente che l'ha caricato; un observer che fa query prima di controllare il model (nel piano
-filtra subito); un'immagine unica per tutte le app di uno shard con più app; un PNG trasparente o
-una conversion fallita; due cambi di immagine entro pochi secondi, con `UpdateAppConfigJob` unico;
-media rimasti dopo un rollback.
+(non in forestas); il media con l'`app_id` della prima App; un'immagine unica per tutte le app di
+uno shard con più app; un PNG trasparente o una conversion fallita; due cambi di immagine entro
+pochi secondi; media rimasti dopo un rollback; uno shard con un proprio `App\Models\TaxonomyActivity`
+che non estende la classe del package, che l'alias nella `morphMap` manderebbe sulla classe del
+package.
 
 ## Out of scope
 
@@ -141,15 +145,24 @@ media rimasti dopo un rollback.
 
 ## Moduli toccati
 
-Previsti, tutti in `wm-package`:
+Toccati davvero, tutti in `wm-package` (`git diff --name-only` dalla base del branch):
 
-- `src/Nova/TaxonomyActivity.php` — field immagine
 - `src/Models/TaxonomyActivity.php` — collection `default` `singleFile()`
-- `src/Services/Models/App/AppConfigService.php` — `config_section_home()`, immagine dell'attività
-  negli elementi senza `image_url`
-- la riscrittura del `config.json` quando l'immagine di un'attività cambia: un listener di
-  `ConversionHasBeenCompletedEvent` e un observer della cancellazione del media, e la loro
-  registrazione
+- `src/Nova/TaxonomyActivity.php` — field immagine
+- `src/Services/Models/App/HomeActivityImageResolver.php` (nuovo) — immagine dell'attività negli
+  elementi senza `image_url`
+- `src/Services/Models/App/AppConfigService.php` — `config_section_home()` usa il resolver e regge
+  un `config_home` non JSON
+- `src/Services/Models/App/ActivityImageConfigRefresher.php` (nuovo),
+  `src/Listeners/RefreshAppConfigOnActivityThumbnail.php` (nuovo),
+  `src/Observers/TaxonomyActivityMediaObserver.php` (nuovo) — riscrittura del `config.json`
+- `src/Providers/EventServiceProvider.php`, `src/Models/Media.php` — registrazione di listener e
+  observer
+- `src/Services/Models/MediaService.php` — `thumbnailConversionName()`
+- `src/WmPackageServiceProvider.php` — alias `App\Models\TaxonomyActivity` nella `morphMap`
 - `src/Nova/Flexible/ConfigHome/HorizontalScrollItemRepeatable.php` — help di `Image URL`
 - `resources/lang/{de,en,es,fr,it}.json`
-- test in `tests/Feature/`
+- `tests/Feature/TaxonomyActivityImageTest.php`, `tests/Feature/AppConfigHomeActivityImageTest.php`,
+  `tests/Feature/TaxonomyActivityImageConfigRefreshTest.php` (nuovi),
+  `tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php`
+- `docs/features/9080-…/` — overview, piano e note

@@ -1,5 +1,5 @@
 > Ticket: oc:9080
-> Stato: approvato il 2026-12-01
+> Stato: seguito, con 1 divergenza annotata in notes.md
 
 # Immagine delle attività nei caroselli della home — piano di implementazione
 

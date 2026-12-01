@@ -118,6 +118,15 @@ Su dev e su UAT, dopo merge e deploy, la fa un `Administrator` (in forestas sia 
 sia le tassonomie sono solo sue). Si mettono in opera tutti e 7 gli elementi del carosello delle
 attività (decisione del dev).
 
+**Al bump del puntatore di `wm-package` in forestas.** Dopo il rebase su `develop` del
+2026-12-01 il package porta anche lavoro del Catasto Sentieri (oc:9062, oc:9063, oc:9084) con
+migrazioni del dominio opzionale `trail_registry`, che `vendor:publish` non pubblica: va seguita
+la procedura delle migrazioni del package. Finché non sono pubblicate, dallo shard falliscono
+`SusTestDecisionTest` › «respinge una domanda in istruttoria e salva il motivo» (`column
+"closure_reason" of relation "trail_applications" does not exist`) e
+`WmPackagePublishMissingMigrationsCommandTest` › «with option accepts a declared domain without
+stubs». Nessuno dei due passa da file di questo ticket.
+
 **URL scritti a mano nel `config.json` di UAT il 2026-12-01**
 (`https://forestas.uat.maphub.it/wmfe/forestasuat/1/config.json`). Su dev gli elementi sono gli
 stessi e puntano agli stessi file di UAT. Servono per ricaricare gli stessi file sulle attività e
