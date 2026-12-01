@@ -17,6 +17,32 @@ falliva prima ancora di arrivare alla collection: vedi «Bug trovati». È lo st
 che ci sono già per `Layer`, `EcPoi`, `EcTrack`. Il controllo «media di un'attività» del Task 4
 (`Relation::getMorphedModel()` e poi `is_a()`) funziona proprio grazie a questo alias.
 
+### Task 2: L'immagine dell'attività negli elementi del carosello
+
+Task di [R2](overview.md#r2), [R3](overview.md#r3) e [R6](overview.md#r6). Tre differenze dal
+piano:
+- **Un `config_home` non JSON** faceva morire `config_section_home()` con un `TypeError`, e il test
+  del caso era verde per costruzione: vedi «Bug trovati». `config_section_home()` ora lascia la
+  home con il solo titolo e scrive un warning, e il test chiama `config()` e ne controlla il
+  risultato. Trovato dalla review finale.
+- **Il nome della conversion 400×200** non si ricava più con
+  `getMediaConversionNameByWidthAndHeight(400, 200)`, come diceva «Global Constraints»: c'è
+  `MediaService::thumbnailConversionName()`, usato da `getThumbnailUrl()`, dal resolver, dal
+  listener del Task 4 e dai test, con un test suo. Cleanup della review interna.
+- **I test sono 15, non 10**: il caso «forma inattesa» gira su un dataset di 4 valori, e c'è il test
+  del nome della conversion. Gli helper globali del file hanno il prefisso `activityImageTest…`,
+  per non collidere con altri file della suite (cleanup della review interna).
+
+### Task 4: Riscrittura del `config.json` quando cambia l'immagine di un'attività
+
+Task di [R5](overview.md#r5). Due differenze dal piano:
+- il listener confronta la conversion con `MediaService::thumbnailConversionName()` (vedi il
+  Task 2);
+- il test della cancellazione verifica anche `$job->afterCommit === true`, come chiede la regola dei
+  test del package: `Bus::fake()` non onora `afterCommit()`. Trovato dalla review finale; il test è
+  stato visto rosso togliendo `afterCommit()` dal codice. L'helper del file è
+  `refreshTestCompleteConversion()`.
+
 ## Bug trovati
 
 ### 2026-12-01 — Un media su una `TaxonomyActivity` non si poteva creare

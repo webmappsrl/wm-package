@@ -1,5 +1,5 @@
 > Ticket: oc:9080
-> Stato: seguito, con 1 divergenza annotata in notes.md
+> Stato: seguito, con 3 divergenze annotate in notes.md; Task 6 (messa in opera) da fare dopo il deploy
 
 # Immagine delle attività nei caroselli della home — piano di implementazione
 
@@ -73,7 +73,7 @@ Pest.
 - Produces: `TaxonomyActivity::registerMediaCollections(): void` con la collection `default`
   `singleFile()`. Il field Nova `Images::make(__('Image'), 'default')` sulla Resource.
 
-- [ ] **Step 1: test che falliscono**
+- [x] **Step 1: test che falliscono**
 
 ```php
 uses(Tests\TestCase::class, DatabaseTransactions::class);
@@ -98,9 +98,9 @@ it('shows a single-image field on the default collection in the TaxonomyActivity
 });
 ```
 
-- [ ] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/TaxonomyActivityImageTest.php`. Atteso: il primo trova 2 media, il secondo non trova il field.
+- [x] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/TaxonomyActivityImageTest.php`. Atteso: il primo trova 2 media, il secondo non trova il field.
 
-- [ ] **Step 3: implementazione**
+- [x] **Step 3: implementazione**
   - In `src/Models/TaxonomyActivity.php`: `registerMediaCollections(): void` che registra solo
     `$this->addMediaCollection('default')->singleFile();`. Le conversion restano quelle di
     `GeometryModel`.
@@ -111,13 +111,15 @@ it('shows a single-image field on the default collection in the TaxonomyActivity
     dell'app quando un elemento non ha un Image URL. Un'immagine sola: caricarne una nuova
     sostituisce quella attuale.»
 
-- [ ] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: 2 passed.
+- [x] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: 2 passed.
 
-- [ ] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): immagine singola sulle attività, caricabile da Nova`
+- [x] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): immagine singola sulle attività, caricabile da Nova`
 
 ---
 
 ### Task 2: L'immagine dell'attività negli elementi del carosello ([R2](overview.md#r2), [R3](overview.md#r3), [R6](overview.md#r6))
+
+> ⚠️ L'implementazione ha deviato da questo task: [notes.md](notes.md#task-2-limmagine-dellattività-negli-elementi-del-carosello)
 
 **Files:**
 - Create: `src/Services/Models/App/HomeActivityImageResolver.php`
@@ -134,7 +136,7 @@ it('shows a single-image field on the default collection in the TaxonomyActivity
   - `HomeActivityImageResolver::activityIdentifiers(array $home): array<int, string>` — gli `res`
     stringa degli elementi di quei box, senza doppioni. Lo usa il Task 4.
 
-- [ ] **Step 1: test che falliscono.** Helper del file: un'App con `config_home` impostato a mano
+- [x] **Step 1: test che falliscono.** Helper del file: un'App con `config_home` impostato a mano
   (`forceFill(['config_home' => json_encode($home)])->saveQuietly()`), letto con
   `(new AppConfigService($app->fresh()))->config()['HOME']`. Un'attività `hiking` con un media
   nella collection `default`; la thumbnail si segna come generata con
@@ -159,9 +161,9 @@ it('returns config_home unchanged when HOME or items have an unexpected shape')
     // HOME assente; items non array; config_home non JSON → nessuna eccezione
 ```
 
-- [ ] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/AppConfigHomeActivityImageTest.php`. Atteso: falliscono i test sull'URL della thumbnail; passano quelli in cui l'output resta uguale all'input.
+- [x] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/AppConfigHomeActivityImageTest.php`. Atteso: falliscono i test sull'URL della thumbnail; passano quelli in cui l'output resta uguale all'input.
 
-- [ ] **Step 3: implementazione**
+- [x] **Step 3: implementazione**
   - `HomeActivityImageResolver`: una sola query, `TaxonomyActivity::query()->whereIn('identifier',
     $identifiers)->with('media')->get()->keyBy('identifier')`. Per ogni elemento con
     `trim((string) $item['image_url']) === ''`: se l'attività ha il primo media di `default` e
@@ -171,9 +173,9 @@ it('returns config_home unchanged when HOME or items have an unexpected shape')
     `$data = (new HomeActivityImageResolver)->resolve($data);`. Il ramo senza `config_home` (box
     dei layer) non cambia.
 
-- [ ] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: 10 passed. Rilanciare anche `wm-package/tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php` e `wm-package/tests/Feature/AppConfigTaxonomyLabelsTest.php` (quest'ultimo usa il `TestCase` del package: se dallo shard non parte, annotarlo in `notes.md` e non forzarlo).
+- [x] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: 10 passed. Rilanciare anche `wm-package/tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php` e `wm-package/tests/Feature/AppConfigTaxonomyLabelsTest.php` (quest'ultimo usa il `TestCase` del package: se dallo shard non parte, annotarlo in `notes.md` e non forzarlo).
 
-- [ ] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): nel config.json gli elementi del carosello delle attività senza Image URL prendono l'immagine dell'attività`
+- [x] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): nel config.json gli elementi del carosello delle attività senza Image URL prendono l'immagine dell'attività`
 
 ---
 
@@ -187,7 +189,7 @@ it('returns config_home unchanged when HOME or items have an unexpected shape')
 **Interfaces:**
 - Consumes: Task 1 (immagine sull'attività), Task 2 (resolver).
 
-- [ ] **Step 1: test che falliscono**, nel file esistente, con gli helper che già usa
+- [x] **Step 1: test che falliscono**, nel file esistente, con gli helper che già usa
   (`horizontalScrollActivitiesGroup()`, `horizontalScrollItemBlock()`):
 
 ```php
@@ -203,21 +205,23 @@ it('explains in the Image URL help what happens when it is left empty', function
 });
 ```
 
-- [ ] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php`. Atteso: fallisce il test dell'help; quello di `config_home` deve già passare grazie al Task 2 (se fallisce, il resolver di Nova scrive l'URL e va annotato come divergenza).
+- [x] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php`. Atteso: fallisce il test dell'help; quello di `config_home` deve già passare grazie al Task 2 (se fallisce, il resolver di Nova scrive l'URL e va annotato come divergenza).
 
-- [ ] **Step 3: implementazione** — sostituire l'help di `Image URL` con la chiave nuova.
+- [x] **Step 3: implementazione** — sostituire l'help di `Image URL` con la chiave nuova.
   Italiano: «Se resta vuoto: per un'attività si usa l'immagine caricata sull'attività, per un tipo
   di POI l'elemento resta senza immagine. Se lo compili, vince questo URL.» La chiave vecchia
   («Optional in Nova; include in config when you have a card image URL.») la usa solo questo
   field: si toglie da `en.json` e `it.json`, gli unici due file che l'hanno.
 
-- [ ] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: tutto il file passa.
+- [x] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: tutto il file passa.
 
-- [ ] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): l'help di Image URL dice cosa succede quando resta vuoto`
+- [x] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): l'help di Image URL dice cosa succede quando resta vuoto`
 
 ---
 
 ### Task 4: Riscrittura del `config.json` quando cambia l'immagine di un'attività ([R5](overview.md#r5))
+
+> ⚠️ L'implementazione ha deviato da questo task: [notes.md](notes.md#task-4-riscrittura-del-configjson-quando-cambia-limmagine-di-unattività)
 
 **Files:**
 - Create: `src/Services/Models/App/ActivityImageConfigRefresher.php`
@@ -241,7 +245,7 @@ it('explains in the Image URL help what happens when it is left empty', function
     solo se `$event->conversion->getName()` è il nome della conversion 400×200.
   - `TaxonomyActivityMediaObserver::deleted(Media $media): void`.
 
-- [ ] **Step 1: test che falliscono.** L'evento si scatena a mano:
+- [x] **Step 1: test che falliscono.** L'evento si scatena a mano:
   `event(new ConversionHasBeenCompletedEvent($media, Conversion::create('thumbnail_400_200')))`.
   Tra un dispatch e l'altro dello stesso job: `app('cache')->forgetDriver('redis')`.
 
@@ -255,25 +259,25 @@ it('dispatches UpdateAppConfigJob when the activity image is deleted')
 it('skips apps whose config_home is not valid JSON')
 ```
 
-- [ ] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/TaxonomyActivityImageConfigRefreshTest.php`. Atteso: falliscono quelli che si aspettano il job.
+- [x] **Step 2: lanciarli e vederli fallire** — `docker exec php-forestas vendor/bin/pest wm-package/tests/Feature/TaxonomyActivityImageConfigRefreshTest.php`. Atteso: falliscono quelli che si aspettano il job.
 
-- [ ] **Step 3: implementazione** — le classi dell'Interfaces; il listener in `$listen` di
+- [x] **Step 3: implementazione** — le classi dell'Interfaces; il listener in `$listen` di
   `EventServiceProvider`; `Media::observe(TaxonomyActivityMediaObserver::class)` in
   `Media::booted()`, accanto a `LayerMediaObserver`. Niente ritardo sul dispatch. Ogni errore
   si scrive nel log e non si rilancia, come in `LayerMediaObserver`.
 
-- [ ] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: 7 passed. Rilanciare anche `wm-package/tests/Feature/LayerMediaObserverTest.php`.
+- [x] **Step 4: lanciarli e vederli passare** — stesso comando. Atteso: 7 passed. Rilanciare anche `wm-package/tests/Feature/LayerMediaObserverTest.php`.
 
-- [ ] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): il config.json si riscrive quando la thumbnail dell'attività è pronta o l'immagine viene tolta`
+- [x] **Step 5: commit (istruzione per il dev)** — `feat(oc:9080): il config.json si riscrive quando la thumbnail dell'attività è pronta o l'immagine viene tolta`
 
 ---
 
 ### Task 5: Controlli finali ([R8](overview.md#r8))
 
-- [ ] **Step 1** — `git diff --stat develop -- database/` vuoto: nessuna migrazione.
-- [ ] **Step 2** — Pint solo sui file toccati: `docker exec php-forestas vendor/bin/pint <file>`; poi `git status` e nessun file fuori dal lavoro.
-- [ ] **Step 3** — PHPStan del package (lo lancia la sessione principale nel review-gate).
-- [ ] **Step 4** — tutti i test dei Task 1-4 insieme, più `LayerMediaObserverTest.php`.
+- [x] **Step 1** — `git diff --stat develop -- database/` vuoto: nessuna migrazione.
+- [x] **Step 2** — Pint solo sui file toccati: `docker exec php-forestas vendor/bin/pint <file>`; poi `git status` e nessun file fuori dal lavoro.
+- [x] **Step 3** — PHPStan del package (lo lancia la sessione principale nel review-gate).
+- [x] **Step 4** — tutti i test dei Task 1-4 insieme, più `LayerMediaObserverTest.php`.
 
 ---
 
