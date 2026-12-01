@@ -50,6 +50,7 @@ use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollPoiTrackRepeaterJsonPr
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollRepeaterJsonPreset;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigHomeResolver;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigOverlaysResolver;
+use Wm\WmPackage\Services\Models\App\AppConfigService;
 use Wm\WmPackage\Services\Models\UgcTrackMatchingService;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
 use Wm\WmPackage\Services\TaxonomyWhereDisplayService;
@@ -1454,6 +1455,10 @@ class App extends Resource
                             return;
                         }
                         $saved->tiles()->sync($sync);
+                        // AppObserver::saved scrive il config.json prima di questo listener, cioè con le
+                        // tile vecchie: senza riscriverlo qui, un cambio di mappe in Nova non arriva alle
+                        // app (oc:9085)
+                        (new AppConfigService($saved))->writeAppConfigOnAws();
                     });
                 })
                 ->help(__('Select which tile layers the app will use; order follows insertion order. The first tile type in the list is used to download tiles for offline mode in the frontend.')),

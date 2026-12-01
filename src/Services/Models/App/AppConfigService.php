@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Wm\WmPackage\Enums\AppTiles;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Models\EcTrack;
@@ -16,6 +17,7 @@ use Wm\WmPackage\Models\FeatureCollection;
 use Wm\WmPackage\Models\Layer;
 use Wm\WmPackage\Models\TaxonomyPoiType;
 use Wm\WmPackage\Models\TaxonomyTerm;
+use Wm\WmPackage\Models\Tile;
 use Wm\WmPackage\Services\DetailTaxonomiesService;
 use Wm\WmPackage\Services\GeometryComputationService;
 use Wm\WmPackage\Services\IconSvgService;
@@ -355,6 +357,17 @@ class AppConfigService extends AppBaseService
         return $data;
     }
 
+    /**
+     * L'URL che va nelle chiavi lette anche dalle app già installate (`MAP.tiles` e `url` dei
+     * bottoni). Quelle app trattano ogni URL come un template raster: per una mappa vettoriale
+     * ricevono la raster Webmapp, che mostrano e scaricano offline, invece di uno style JSON che
+     * darebbe una mappa vuota. Lo style va in `style_url`, che solo il frontend nuovo legge (oc:9085).
+     */
+    private function tileFallbackUrl(Tile $tile): string
+    {
+        return $tile->isVector() ? AppTiles::webmapp['url'] : $tile->server_xyz;
+    }
+
     private function config_section_languages(): array
     {
         $data['LANGUAGES']['default'] = $this->app->default_language;
@@ -477,8 +490,8 @@ class AppConfigService extends AppBaseService
         $data['MAP']['minStrokeWidth'] = $this->app->map_min_stroke_width;
 
         $appTiles = $this->app->tiles()->get();
-        $data['MAP']['tiles'] = $appTiles->map(function ($tile) {
-            return (object) [$tile->attribution => $tile->server_xyz];
+        $data['MAP']['tiles'] = $appTiles->map(function (Tile $tile) {
+            return (object) [$tile->attribution => $this->tileFallbackUrl($tile)];
         })->values()->all();
 
         if (is_null($this->app->map_bbox)) {
@@ -596,14 +609,19 @@ class AppConfigService extends AppBaseService
 
             $data['MAP']['controls']['tiles'][] = ['label' => $this->app->getTranslations('tiles_label'), 'type' => 'title'];
             foreach ($appTiles as $tile) {
-                $data['MAP']['controls']['tiles'][] = [
+                $button = [
                     'name' => $tile->attribution,
                     'label' => $tile->getTranslations('label'),
                     'icon' => $iconSvgByName[$tile->icon] ?? null,
-                    'url' => $tile->server_xyz,
+                    'url' => $this->tileFallbackUrl($tile),
                     'link' => $tile->link,
                     'type' => 'button',
+                    'source_type' => $tile->source_type ?? Tile::SOURCE_TYPE_RASTER,
                 ];
+                if ($tile->isVector()) {
+                    $button['style_url'] = $tile->server_xyz;
+                }
+                $data['MAP']['controls']['tiles'][] = $button;
             }
         }
 
