@@ -103,13 +103,20 @@ Debito noto (oc:8911):
 - su Laravel 11 (carg) un rollback della transazione dopo il dispatch non libera il lock unico del
   job, che resta preso fino a `uniqueFor`; da Laravel 12 lo libera `Queue::enqueueUsing()`.
 
-### Immagine delle attività nei caroselli della home (`HOME`)
+### Immagine delle tassonomie nei caroselli della home (`HOME`)
 
-Un elemento di un box `horizontal_scroll` con `item_type: "activities"` e `image_url` vuoto (o di
-soli spazi) esce nel `config.json` con la thumbnail 400×200 dell'immagine della sua
-`TaxonomyActivity`; un `image_url` compilato vince. I tipi di POI non hanno un'immagine e restano
-come sono. Il dettaglio è nei docblock di `HomeActivityImageResolver` e
-`ActivityImageConfigRefresher` (oc:9080). Perché è fatto così:
+Un elemento di un box `horizontal_scroll` con `image_url` vuoto (o di soli spazi) esce nel
+`config.json` con la thumbnail 400×200 dell'immagine della tassonomia scelta; un `image_url`
+compilato vince. L'`item_type` del box dice quale tassonomia cercare: `activities` sono le
+`TaxonomyActivity`, `poi_types` i tipi di POI — che un'immagine non possono averla e restano come
+sono — e **qualunque altro valore è l'identifier di una tassonomia di `taxonomy_terms`**, i cui
+elementi sono i suoi termini. È la stessa convenzione di `properties.taxonomies` nel dettaglio,
+dove le tassonomie storiche hanno chiavi fisse e le altre compaiono con il proprio identifier.
+
+I layout di quei caroselli non sono scritti nel codice: la Resource `App` ne genera uno per ogni
+tassonomia accesa sull'app, più quelle già citate in `config_home` — altrimenti spegnerne una
+cancellerebbe il box salvato al primo salvataggio. Il dettaglio è nei docblock di
+`HomeTaxonomyImageResolver` e `TaxonomyImageConfigRefresher` (oc:9080). Perché è fatto così:
 
 - **L'URL si aggiunge alla scrittura del `config.json`, non si salva in `config_home`**: nel form
   di Nova il field `Image URL` resta vuoto, e il carosello segue l'immagine attuale dell'attività
@@ -124,8 +131,16 @@ come sono. Il dettaglio è nei docblock di `HomeActivityImageResolver` e
   secondi di `LayerMediaObserver` descritto sopra (oc:9080).
 - **Un'immagine sola per attività** (collection `default` `singleFile()`): il carosello non deve
   scegliere fra più foto, e un riordino in Nova non scatenerebbe nessuna riscrittura (oc:9080).
-- Il media di un'attività si crea solo grazie a un alias nella `morphMap`: vedi la trappola in
-  `.claude/rules/modelli.md` (oc:9080).
+- **Un'immagine sola per tassonomia** vale anche per i termini: `TaxonomyTerm` non deriva da
+  `GeometryModel`, quindi dichiara da sé collection e conversion, con `User` come precedente
+  (oc:9080).
+- **Chi configura vede cosa otterrà**: la select dell'elemento segnala le tassonomie senza
+  immagine, e la detail view mostra un'anteprima con la miniatura, il nome tradotto e l'icona.
+  L'anteprima passa dallo stesso `HomeTaxonomyImageResolver` che scrive il file, così non può
+  divergere da ciò che l'app riceve; l'`image_url`, scritto a mano, è sanificato con `e()` (oc:9080).
+- Il media di un'attività si crea solo grazie a un alias nella `morphMap`; per un `TaxonomyTerm`
+  quell'alias **non serve**, perché non eredita `getMorphClass()` da `GeometryModel`: vedi la
+  trappola in `.claude/rules/modelli.md` (oc:9080).
 
 ### Theme
 

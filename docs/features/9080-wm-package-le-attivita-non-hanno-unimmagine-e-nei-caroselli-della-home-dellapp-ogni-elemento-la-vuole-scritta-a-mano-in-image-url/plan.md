@@ -1,6 +1,7 @@
 > Ticket: oc:9080
 > Stato: seguito, con 3 divergenze annotate in notes.md; Task 6 (messa in opera) da fare dopo il
-> deploy. Riaperto il 2026-12-02: task 7-11 per i requisiti aggiunti in [notes.md](notes.md)
+> deploy. Riaperto il 2026-12-02 con i task 7-12, chiusi; i requisiti aggiunti sono in
+> «Modifiche ai requisiti» di [notes.md](notes.md)
 
 # Immagine delle attività nei caroselli della home — piano di implementazione
 

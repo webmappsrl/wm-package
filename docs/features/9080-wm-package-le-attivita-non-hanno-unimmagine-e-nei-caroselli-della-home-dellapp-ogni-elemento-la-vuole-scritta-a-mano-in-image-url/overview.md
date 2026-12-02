@@ -1,6 +1,5 @@
 > Ticket: oc:9080
-> Stato: approvata il 2026-12-01 · chiusa il 2026-12-01 · riaperta il 2026-12-02 per i
-> requisiti aggiunti in «Modifiche ai requisiti» di [notes.md](notes.md)
+> Stato: chiusa il 2026-12-02 · approvata il 2026-12-01
 
 # wm-package: le attività non hanno un'immagine, e nei caroselli della home dell'app ogni elemento la vuole scritta a mano in Image URL
 
@@ -75,7 +74,7 @@ Oggi, in `wm-package`:
 - <a id="r2"></a>**R2** — Nel `config.json`, un elemento di un box `horizontal_scroll` con
   `item_type: "activities"` e `image_url` vuoto in `config_home` esce con l'URL della thumbnail
   400×200 dell'immagine della sua attività. Se l'attività non ha un'immagine, o la thumbnail non è
-  ancora stata generata, `image_url` resta `""`, come oggi.
+  ancora stata generata, `image_url` resta `""`, come prima di questo lavoro.
   - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `uses the activity thumbnail when the item image_url is empty`
   - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `leaves image_url empty while the thumbnail is not generated yet`
   - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `leaves image_url empty when the activity has no image`
@@ -98,15 +97,51 @@ Oggi, in `wm-package`:
   - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `keeps the horizontal_scroll box keys unchanged`
   - Verifica: [AppConfigHomeActivityImageTest.php](../../../tests/Feature/AppConfigHomeActivityImageTest.php) › `does not touch poi_types items`
 - <a id="r7"></a>**R7** — [UX] L'help del field `Image URL` degli elementi dei caroselli delle
-  tassonomie dice cosa succede quando resta vuoto: per un'attività si usa l'immagine
-  dell'attività, per un tipo di POI l'elemento resta senza immagine. L'help del field immagine di
-  `TaxonomyActivity` dice dove viene usata. I testi nuovi sono in tutte le lingue di
-  `resources/lang/` (de, en, es, fr, it).
+  tassonomie dice cosa succede quando resta vuoto: si usa l'immagine caricata sulla tassonomia
+  scelta — attività o termine — e l'elemento resta senza immagine se quella tassonomia non ne ha
+  una, come accade sempre per i tipi di POI, che un'immagine non possono averla. L'help del field
+  immagine di `TaxonomyActivity` e di `TaxonomyTerm` dice dove viene usata. I testi nuovi sono in
+  tutte le lingue di `resources/lang/` (de, en, es, fr, it).
   - Verifica: [AppConfigHomeHorizontalScrollTest.php](../../../tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php) › `explains in the Image URL help what happens when it is left empty`
   - Verifica: [TaxonomyActivityImageTest.php](../../../tests/Feature/TaxonomyActivityImageTest.php) › `shows a single-image field on the default collection in the TaxonomyActivity resource`
 - <a id="r8"></a>**R8** — Tutto il lavoro sta in `wm-package`, senza migrazioni: la tabella `media`
   è polimorfica. Lo shard forestas riceve solo il nuovo puntatore del submodule.
   - Verifica: a mano — agente, 2026-12-01: `git diff --stat develop -- database/` vuoto; in forestas `php artisan wm-package:publish-missing-migrations --dry-run` dice «Tutti gli stub wm-package obbligatori risultano allineati al database»
+
+- <a id="r9"></a>**R9** — Un `TaxonomyTerm` può avere un'immagine, facoltativa e una sola,
+  caricata dalla sua Resource Nova. Il field si comporta come `icon`: compare su ogni record,
+  famiglia o termine che sia, ed è nascosto dall'index. Caricarne una nuova sostituisce la
+  precedente.
+  - Verifica: [TaxonomyTermImageTest.php](../../../tests/Feature/TaxonomyTermImageTest.php) › `keeps a single image on a taxonomy: a new upload replaces the previous one`
+  - Verifica: [TaxonomyTermImageTest.php](../../../tests/Feature/TaxonomyTermImageTest.php) › `shows a single-image field on the default collection in the TaxonomyTerm resource`
+- <a id="r10"></a>**R10** — Il campo `config_home` della Resource `App` offre un layout
+  `horizontal_scroll` per ogni famiglia di `taxonomy_terms` accesa sull'app, generato a runtime e
+  non scritto nel codice. Dentro il box si scelgono i termini di quella famiglia e, per ciascuno,
+  un `Image URL` facoltativo: le stesse operazioni dei caroselli già esistenti.
+  - Verifica: [AppConfigHomeTaxonomyLayoutsTest.php](../../../tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php) › `offers one horizontal scroll layout for each taxonomy enabled on the app`
+  - Verifica: [AppConfigHomeTaxonomyLayoutsTest.php](../../../tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php) › `keeps the layout of a taxonomy that is no longer enabled but is still used in config_home`
+- <a id="r11"></a>**R11** — Nel `config.json` un box dei termini esce con
+  `box_type: "horizontal_scroll"` e `item_type` uguale all'identifier della famiglia (per esempio
+  `itinerary-type`). Un elemento con `Image URL` vuoto esce con la thumbnail 400×200 dell'immagine
+  del suo termine; un elemento con `Image URL` compilato esce con quel valore. Come per le attività
+  ([R4](#r4)), l'URL ricavato non si salva in `config_home`.
+  - Verifica: [AppConfigHomeTaxonomyTermImageTest.php](../../../tests/Feature/AppConfigHomeTaxonomyTermImageTest.php) › `uses the term thumbnail when the item image_url is empty`
+  - Verifica: [AppConfigHomeTaxonomyLayoutsTest.php](../../../tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php) › `stores the items of a taxonomy carousel instead of emptying them on save`
+- <a id="r12"></a>**R12** — Quando a un termine si aggiunge, si sostituisce o si toglie l'immagine,
+  il `config.json` delle app che lo usano in un carosello si riscrive da sé, senza che nessuno
+  riapra la Resource `App`.
+  - Verifica: [TaxonomyTermImageConfigRefreshTest.php](../../../tests/Feature/TaxonomyTermImageConfigRefreshTest.php) › `rewrites the config of the apps using a term when its thumbnail is ready`
+  - Verifica: [TaxonomyTermImageConfigRefreshTest.php](../../../tests/Feature/TaxonomyTermImageConfigRefreshTest.php) › `dispatches UpdateAppConfigJob when the term image is deleted`
+- <a id="r13"></a>**R13** — [UX] Chi costruisce un carosello vede l'immagine che verrà usata, in
+  due momenti. Mentre sceglie: l'etichetta nella select dell'`Elemento` segnala le tassonomie senza
+  immagine. Dopo aver salvato: la detail view della Resource `App` mostra, per ogni elemento del
+  box, la miniatura che finirà nel `config.json` — l'immagine della tassonomia, oppure l'`Image
+  URL` se compilato — con il nome tradotto, l'icona della tassonomia quando c'è, e un posto vuoto
+  dove l'immagine manca. L'anteprima è di sola lettura e l'URL che vi compare è sanificato con
+  `e()`, perché `image_url` è scritto a mano e il contenuto finisce nella pagina come HTML.
+  - Verifica: [AppConfigHomeTaxonomyLayoutsTest.php](../../../tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php) › `marks in the item select the taxonomies that have no image`
+  - Verifica: [AppConfigHomeTaxonomyLayoutsTest.php](../../../tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php) › `escapes a hand written image_url in the preview`
+  - Verifica: [AppConfigHomeTaxonomyLayoutsTest.php](../../../tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php) › `shows the translated name of the taxonomy in the preview, not its identifier`
 
 ## Rischi
 
@@ -117,12 +152,25 @@ reali, tre superati dal lavoro e uno aperto:
   riscrive a conversion finita, e finché la thumbnail non c'è l'elemento esce con `""`.
 - **Più immagini sulla stessa attività**: superato con [R1](#r1), collection `default`
   `singleFile()`.
-- **Help condiviso fra i due caroselli**: superato con [R7](#r7), un help valido per tutti e due.
-  Resta che la detail view dell'App non mostra gli elementi dei caroselli (bug precedente): è nel
-  Follow-up di [notes.md](notes.md).
+- **Help condiviso fra tutti i caroselli**: superato con [R7](#r7). Che la detail view dell'App
+  non mostri gli elementi del box resta vero — `->showOnDetail()` sul Repeater rompe la pagina,
+  vedi «Bug trovati» in [notes.md](notes.md) — ma non è più un problema per chi configura, perché
+  [R13](#r13) mostra lì l'anteprima con le immagini.
 - **Su dev e UAT non si vede niente senza toccare dati veri**: aperto. È la messa in opera dopo
   merge e deploy, Task 6 di [plan.md](plan.md), con i 7 URL del 2026-12-01 salvati in
   [notes.md](notes.md), sezione «Messa in opera».
+
+Dal secondo ciclo, 2026-12-02:
+
+- **I job in coda al momento del rilascio**: reale, e va gestito al deploy. Il rename del listener
+  rende irrisolvibile il nome serializzato nei payload già accodati: dopo il deploy serve
+  `horizon:terminate`, e le conversion eventualmente in coda vanno rilanciate. È successo in
+  locale ed è in «Bug trovati» di [notes.md](notes.md).
+- **Una tassonomia con identifier `activities`**: superato nel codice, che la esclude dalla
+  generazione dei layout. `poi_types` non è un caso possibile: l'identifier deve essere kebab-case
+  e il modello rifiuta l'underscore.
+- **Spegnere una tassonomia accesa**: superato con [R10](#r10), che genera il layout anche per le
+  tassonomie già citate in `config_home`.
 
 Ipotetici, lasciati com'erano: un Editor che svuota l'`Image URL` senza poter caricare l'immagine
 (non in forestas); il media con l'`app_id` della prima App; un'immagine unica per tutte le app di
@@ -146,24 +194,45 @@ package.
 
 ## Moduli toccati
 
-Toccati davvero, tutti in `wm-package` (`git diff --name-only` dalla base del branch):
+Toccati davvero, da `git diff --name-only` fra la base del branch e HEAD, più i file della
+chiusura:
 
-- `src/Models/TaxonomyActivity.php` — collection `default` `singleFile()`
-- `src/Nova/TaxonomyActivity.php` — field immagine
-- `src/Services/Models/App/HomeActivityImageResolver.php` (nuovo) — immagine dell'attività negli
-  elementi senza `image_url`
-- `src/Services/Models/App/AppConfigService.php` — `config_section_home()` usa il resolver e regge
-  un `config_home` non JSON
-- `src/Services/Models/App/ActivityImageConfigRefresher.php` (nuovo),
-  `src/Listeners/RefreshAppConfigOnActivityThumbnail.php` (nuovo),
-  `src/Observers/TaxonomyActivityMediaObserver.php` (nuovo) — riscrittura del `config.json`
-- `src/Providers/EventServiceProvider.php`, `src/Models/Media.php` — registrazione di listener e
-  observer
-- `src/Services/Models/MediaService.php` — `thumbnailConversionName()`
-- `src/WmPackageServiceProvider.php` — alias `App\Models\TaxonomyActivity` nella `morphMap`
-- `src/Nova/Flexible/ConfigHome/HorizontalScrollItemRepeatable.php` — help di `Image URL`
-- `resources/lang/{de,en,es,fr,it}.json`
-- `tests/Feature/TaxonomyActivityImageTest.php`, `tests/Feature/AppConfigHomeActivityImageTest.php`,
-  `tests/Feature/TaxonomyActivityImageConfigRefreshTest.php` (nuovi),
-  `tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php`
-- `docs/features/9080-…/` — overview, piano e note
+- `.claude/rules/job-e-import.md`
+- `.claude/rules/modelli.md`
+- `.claude/rules/nova.md`
+- `.claude/rules/test.md`
+- `CLAUDE.md`
+- `docs/features/9080-wm-package-le-attivita-non-hanno-unimmagine-e-nei-caroselli-della-home-dellapp-ogni-elemento-la-vuole-scritta-a-mano-in-image-url/notes.md`
+- `docs/features/9080-wm-package-le-attivita-non-hanno-unimmagine-e-nei-caroselli-della-home-dellapp-ogni-elemento-la-vuole-scritta-a-mano-in-image-url/overview.md`
+- `docs/features/9080-wm-package-le-attivita-non-hanno-unimmagine-e-nei-caroselli-della-home-dellapp-ogni-elemento-la-vuole-scritta-a-mano-in-image-url/plan.md`
+- `docs/knowledge/configurazione-app-e-config-json.md`
+- `phpunit.xml.dist`
+- `resources/lang/de.json`
+- `resources/lang/en.json`
+- `resources/lang/es.json`
+- `resources/lang/fr.json`
+- `resources/lang/it.json`
+- `src/Listeners/RefreshAppConfigOnTaxonomyThumbnail.php`
+- `src/Models/Media.php`
+- `src/Models/TaxonomyActivity.php`
+- `src/Models/TaxonomyTerm.php`
+- `src/Nova/App.php`
+- `src/Nova/Flexible/ConfigHome/HorizontalScrollItemRepeatable.php`
+- `src/Nova/Flexible/Resolvers/ConfigHomeResolver.php`
+- `src/Nova/TaxonomyActivity.php`
+- `src/Nova/TaxonomyTerm.php`
+- `src/Observers/TaxonomyMediaObserver.php`
+- `src/Providers/EventServiceProvider.php`
+- `src/Services/Models/App/AppConfigService.php`
+- `src/Services/Models/App/HomeTaxonomyImageResolver.php`
+- `src/Services/Models/App/TaxonomyImageConfigRefresher.php`
+- `src/Services/Models/MediaService.php`
+- `src/WmPackageServiceProvider.php`
+- `tests/Feature/AppConfigHomeActivityImageTest.php`
+- `tests/Feature/AppConfigHomeTaxonomyTermImageTest.php`
+- `tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php`
+- `tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php`
+- `tests/Feature/TaxonomyActivityImageConfigRefreshTest.php`
+- `tests/Feature/TaxonomyActivityImageTest.php`
+- `tests/Feature/TaxonomyTermImageConfigRefreshTest.php`
+- `tests/Feature/TaxonomyTermImageTest.php`

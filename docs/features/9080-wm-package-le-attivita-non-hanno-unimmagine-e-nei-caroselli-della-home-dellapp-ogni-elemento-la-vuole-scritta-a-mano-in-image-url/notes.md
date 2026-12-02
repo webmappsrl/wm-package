@@ -105,6 +105,36 @@
   > `TaxonomyActivity` e di `TaxonomyTerm` dice dove viene usata. I testi nuovi sono in tutte le
   > lingue di `resources/lang/` (de, en, es, fr, it).
 
+### 2026-12-02 — L'anteprima mostra anche nome e icona
+- **Requisito:** [R13](overview.md#r13)
+- **Effetto:** modificato
+- **Decide:** dev (2026-12-02, provando in Nova: «crea un box gradevole alla vista dove fai una
+  reale anteprima foto nome e mettiamo anche icona se c'è»)
+- **Perché:** la prima versione mostrava la miniatura e l'identifier. Con l'identifier chi
+  configura non riconosce la tassonomia — `itinerary-type-geomining` invece di «Passeggiate
+  Geo-Minerarie» — e senza l'icona l'anteprima non somiglia a quello che l'utente vedrà.
+- **Testo nuovo:**
+  > [UX] Chi costruisce un carosello vede l'immagine che verrà usata, in due momenti. Mentre
+  > sceglie: l'etichetta nella select dell'`Elemento` segnala le tassonomie senza immagine. Dopo
+  > aver salvato: la detail view della Resource `App` mostra, per ogni elemento del box, la
+  > miniatura che finirà nel `config.json` — l'immagine della tassonomia, oppure l'`Image URL` se
+  > compilato — con il nome tradotto, l'icona della tassonomia quando c'è, e un posto vuoto dove
+  > l'immagine manca. L'anteprima è di sola lettura e l'URL che vi compare è sanificato con `e()`,
+  > perché `image_url` è scritto a mano e il contenuto finisce nella pagina come HTML.
+
+### 2026-12-02 — «come oggi» in un requisito di un'overview chiusa
+- **Requisito:** [R2](overview.md#r2)
+- **Effetto:** modificato
+- **Decide:** agente (correzione redazionale, segnalata dal controllo di chiusura)
+- **Perché:** il requisito diceva «`image_url` resta `""`, come oggi». In un'overview chiusa
+  «oggi» non si sa più a quando si riferisca: il senso era «come prima di questo lavoro». Il
+  comportamento non cambia.
+- **Testo nuovo:**
+  > Nel `config.json`, un elemento di un box `horizontal_scroll` con `item_type: "activities"` e
+  > `image_url` vuoto in `config_home` esce con l'URL della thumbnail 400×200 dell'immagine della
+  > sua attività. Se l'attività non ha un'immagine, o la thumbnail non è ancora stata generata,
+  > `image_url` resta `""`, come prima di questo lavoro.
+
 ## Divergenze dal piano, task per task
 
 ### Task 1: Immagine sulla `TaxonomyActivity`

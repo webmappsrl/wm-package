@@ -52,3 +52,8 @@ Si applica quando tocchi job, comandi artisan, import o servizi del package.
 - Per confrontare una geometria UGC salvata con una ricostruita non usare `ST_Equals`, che è
   esatto e la dà diversa per differenze di arrotondamento: usa `ST_HausdorffDistance` con la
   tolleranza `UgcTrackCleanupService::SAME_GEOMETRY_TOLERANCE_DEGREES` (oc:8719).
+- **Rinominare un listener o un job rende irrisolvibili i payload già in coda**: il nome della
+  classe è serializzato lì dentro, e al retry il worker muore con `ReflectionException: Class … does
+  not exist`. Dopo un deploy che rinomina serve `horizon:terminate`, e i job accodati prima vanno
+  rilanciati — per le conversion, `media-library:regenerate --ids=` (oc:9080, stessa ragione per cui
+  `EcTrackService::dispatchFallbackJobs()` non si rinomina).
