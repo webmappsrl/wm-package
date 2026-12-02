@@ -67,6 +67,13 @@ model `Tile` è stato aggiunto un docblock `@property` per le colonne (non previ
   Lanciato sui quattro file PHP toccati: nessun errore sulle righe cambiate; restano 13 errori
   preesistenti in `AppConfigService.php`, su righe non toccate.
 
+### 2026-12-02 — La mappa si chiama «Vector tile»
+
+Nello scrum del 2 dicembre Giuseppe ha chiesto di non chiamarla «Webmapp vettoriale» e ha proposto
+«Vector tile», rimandando il nome definitivo. La label (`it` e `en`) della riga `webmapp_vector`
+nella migration è ora «Vector tile». La migration non è ancora in `develop`: chi l'ha già lanciata
+in locale ha la label vecchia, da cambiare in Nova o rilanciando la migration.
+
 ## Follow-up
 
 Dalla review del branch, rilievi minori lasciati al dev:
