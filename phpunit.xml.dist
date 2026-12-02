@@ -22,6 +22,7 @@
       <exclude>tests/Feature/AppAuthControllerMeProfileTest.php</exclude>
       <exclude>tests/Feature/AppAuthControllerSignupSurnameTest.php</exclude>
       <exclude>tests/Feature/AppAuthControllerUpdateProfileTest.php</exclude>
+      <exclude>tests/Feature/AppConfigHomeActivityImageTest.php</exclude>
       <exclude>tests/Feature/AppConfigServiceFeatureCollectionAlphaColorTest.php</exclude>
       <exclude>tests/Feature/AppConfigServiceMinAppVersionTest.php</exclude>
       <exclude>tests/Feature/AppConfigServiceOverlaysTest.php</exclude>
@@ -79,6 +80,8 @@
       <exclude>tests/Feature/OptionalDomainRegistrationTest.php</exclude>
       <exclude>tests/Feature/Services/EcPoiServiceUpdateDataChainTest.php</exclude>
       <exclude>tests/Feature/Services/GeometryComputationServiceTaxonomyWhereTest.php</exclude>
+      <exclude>tests/Feature/TaxonomyActivityImageConfigRefreshTest.php</exclude>
+      <exclude>tests/Feature/TaxonomyActivityImageTest.php</exclude>
       <exclude>tests/Feature/TaxonomyWhere/EcTrackSearchableTaxonomyWheresTest.php</exclude>
       <exclude>tests/Feature/TaxonomyWhere/EmptyNamePlaceholderRegressionTest.php</exclude>
       <exclude>tests/Feature/TaxonomyWhere/FetchTaxonomyWhereGeometryJobNameTranslationsTest.php</exclude>

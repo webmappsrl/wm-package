@@ -63,6 +63,13 @@ messaggio contenga «Throwable», e la negazione conta quel fallimento come succ
 `config()` e ne controlla il risultato, e un `config_home` illeggibile lascia la home con il solo
 titolo e un warning nel log.
 
+### 2026-12-02 — La CI della PR si fermava prima di lanciare i test
+I tre file di test nuovi usano `Tests\TestCase` di forestas ma non erano negli `<exclude>` di
+`phpunit.xml.dist`: sulla CI del package Pest li caricava e si fermava con «The class
+`Tests\TestCase` was not found». Aggiunti all'elenco, come gli altri 98 test che si lanciano dallo
+shard; la suite lanciata come sulla CI (package da solo, PHP 8.4, Laravel 12, Nova 5.7.6, Postgres
+usa e getta) dà 2282 test passati e 9 saltati. La regola ora è in `.claude/rules/test.md`.
+
 ## Decisioni
 
 ### 2026-12-01 — Tag associati al ticket
