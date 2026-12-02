@@ -167,5 +167,10 @@
     "Updated at :time": "aktualisiert um :time",
     "All routes": "Alle Routen",
     "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Wird in den Aktivitäten-Karussells der App-Startseite verwendet, wenn ein Element keine Image URL hat. Nur ein Bild: Ein neuer Upload ersetzt das aktuelle.",
-    "If left empty: an activity uses the image uploaded on the activity, a POI type item stays without an image. If filled in, this URL is used.": "Wenn leer: Eine Aktivität verwendet das bei der Aktivität hochgeladene Bild, ein POI-Typ-Element bleibt ohne Bild. Wenn ausgefüllt, wird diese URL verwendet."
+    "no image": "ohne Bild",
+    "Horizontal Scroll": "Horizontales Scrollen",
+    "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Wird in den Taxonomie-Karussells der App-Startseite verwendet, wenn ein Element keine Image URL hat. Nur ein Bild: ein neuer Upload ersetzt das aktuelle.",
+    "Preview": "Vorschau",
+    "No items yet.": "Keine Elemente.",
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Wenn leer: Es wird das Bild der gewählten Taxonomie verwendet; hat diese keines, bleibt das Element ohne Bild — wie immer bei POI-Typen, die keines haben können. Wenn ausgefüllt, gilt diese URL."
 }

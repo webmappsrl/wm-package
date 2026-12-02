@@ -85,12 +85,12 @@ class HorizontalScrollItemRepeatable extends Repeatable
             ->nullable()
             ->help(__('Overrides the default taxonomy label for this item in config JSON; leave empty to use the taxonomy name.'));
 
-        // Un solo testo per attività e tipi di POI: un elemento ricaricato non sa a quale layout
-        // appartiene (defaultTaxonomyOptionsForSelect() li unisce), quindi l'help vale per tutti e
-        // due (oc:9080).
+        // Un solo testo per tutti i caroselli: un elemento ricaricato non sa a quale layout
+        // appartiene (defaultTaxonomyOptionsForSelect() li unisce), e i layout delle tassonomie di
+        // `taxonomy_terms` sono generati a runtime, uno per famiglia (oc:9080).
         $fields[] = Text::make(__('Image URL'), 'image_url')
             ->nullable()
-            ->help(__('If left empty: an activity uses the image uploaded on the activity, a POI type item stays without an image. If filled in, this URL is used.'));
+            ->help(__('If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.'));
 
         return $fields;
     }

@@ -284,5 +284,5 @@ it('explains in the Image URL help what happens when it is left empty', function
         ->first(fn ($field) => $field instanceof Text && $field->attribute === 'image_url');
 
     expect($field)->not->toBeNull()
-        ->and($field->helpText)->toBe(__('If left empty: an activity uses the image uploaded on the activity, a POI type item stays without an image. If filled in, this URL is used.'));
+        ->and($field->helpText)->toBe(__('If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.'));
 });

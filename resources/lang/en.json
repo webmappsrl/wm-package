@@ -733,5 +733,10 @@
     "Updated at :time": "updated at :time",
     "All routes": "All routes",
     "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.",
-    "If left empty: an activity uses the image uploaded on the activity, a POI type item stays without an image. If filled in, this URL is used.": "If left empty: an activity uses the image uploaded on the activity, a POI type item stays without an image. If filled in, this URL is used."
+    "no image": "no image",
+    "Horizontal Scroll": "Horizontal Scroll",
+    "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.",
+    "Preview": "Preview",
+    "No items yet.": "No items yet.",
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used."
 }

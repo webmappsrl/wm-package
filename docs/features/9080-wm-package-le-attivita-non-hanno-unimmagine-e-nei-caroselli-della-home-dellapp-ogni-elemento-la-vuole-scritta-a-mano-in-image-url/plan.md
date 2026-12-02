@@ -1,5 +1,6 @@
 > Ticket: oc:9080
-> Stato: seguito, con 3 divergenze annotate in notes.md; Task 6 (messa in opera) da fare dopo il deploy
+> Stato: seguito, con 3 divergenze annotate in notes.md; Task 6 (messa in opera) da fare dopo il
+> deploy. Riaperto il 2026-12-02: task 7-11 per i requisiti aggiunti in [notes.md](notes.md)
 
 # Immagine delle attività nei caroselli della home — piano di implementazione
 
@@ -294,3 +295,118 @@ La fa un `Administrator`, su ogni ambiente. Non è codice: chiude il ticket con 
   (`https://forestas.uat.maphub.it/wmfe/forestasuat/1/config.json` su UAT, l'equivalente su dev)
   i 7 elementi hanno l'URL `…/conversions/…-thumbnail_400_200.jpg` e ogni URL risponde 200.
 - [ ] **Step 5** — riaprire `Config Home`: i 7 `Image URL` sono vuoti.
+
+---
+
+> I task da 7 a 11 nascono dalla riapertura del 2026-12-02: estendono alle tassonomie di
+> `taxonomy_terms` quello che i task 1-5 hanno fatto per `TaxonomyActivity`. I requisiti sono
+> [R9](overview.md#r9), [R10](overview.md#r10), [R11](overview.md#r11) e [R12](overview.md#r12),
+> definiti in «Modifiche ai requisiti» di [notes.md](notes.md).
+
+### Task 7: Immagine sul `TaxonomyTerm` ([R9](overview.md#r9))
+
+`TaxonomyTerm` estende `Illuminate\Database\Eloquent\Model`, non `GeometryModel`: niente
+`HasMedia`, niente conversion. Il precedente da imitare è `User` (`src/Models/User.php:333-347`),
+che dichiara collection e conversion da sé.
+
+- [x] **Step 1** — `src/Models/TaxonomyTerm.php`: `implements HasMedia`, `use InteractsWithMedia`,
+  `registerMediaCollections()` con `addMediaCollection('default')->singleFile()`.
+- [x] **Step 2** — `registerMediaConversions()` sul modello: la 400×200 che `GeometryModel`
+  registra ciclando su `config('wm-package.services.image.thumbnail_sizes')`. Stesso nome
+  (`MediaService::thumbnailConversionName()`), `performOnCollections('default')`, `queued()`.
+- [x] **Step 3** — `src/Nova/TaxonomyTerm.php`: field immagine accanto a `IconSelect`, senza
+  `canSee` — compare su famiglie e termini — e `hideFromIndex()`, come `icon`.
+  **Mai `->rules()` su un campo media**: blocca ogni salvataggio del form (oc:8247).
+- [x] **Step 4** — verificare cosa scrive `MediaObserver::creating()` su un media di un
+  `TaxonomyTerm`: la tabella non ha `app_id` né `geometry`, quindi vale il ripiego di
+  `setDefaultValues()` già osservato sulle attività. Se il comportamento è lo stesso, annotarlo
+  in `notes.md`; se muore, risolverlo qui.
+- [x] **Step 5** — `getMorphClass()` di `TaxonomyTerm` è quello di Laravel, non quello di
+  `GeometryModel`: scrive il nome reale della classe, quindi **non serve** un alias nella
+  `morphMap`. Verificarlo creando un media e leggendo `media.model_type`.
+- [x] **Step 6** — test: l'immagine si carica, ne resta una sola, la conversion 400×200 è
+  dichiarata; su una famiglia e su un termine.
+
+---
+
+### Task 8: Un layout `horizontal_scroll` per ogni famiglia ([R10](overview.md#r10))
+
+- [x] **Step 1** — `src/Nova/App.php`, dove oggi si registrano i tre layout
+  (righe 940-942): ciclare sulle famiglie accese sull'app
+  (`TaxonomyTerm::taxonomies()->forApp(...)`) e aggiungere un layout per ciascuna.
+- [x] **Step 2** — chiave del layout: derivata dall'identifier della famiglia. **La chiave finisce
+  dentro `config_home`**: decidere e annotare cosa succede a un box salvato se quella famiglia
+  viene rinominata o cancellata, perché Flexible non saprebbe più ricostruirlo.
+- [x] **Step 3** — sulla create la Resource `App` non ha ancora un id: verificare che il ciclo non
+  rompa il form di creazione (nessuna famiglia accesa, nessun layout, nessun errore).
+- [x] **Step 4** — riusare `HorizontalScrollItemRepeatable` passandogli le options dei soli
+  termini di quella famiglia, come oggi riceve quelle delle attività o dei tipi di POI.
+- [x] **Step 5** — nome della voce nel menu: il nome tradotto della famiglia.
+- [x] **Step 6** — test: con 14 famiglie accese il menu offre 14 layout in più; gli items di
+  `itinerary-type` sono i suoi 8 termini e nessun altro.
+
+---
+
+### Task 9: L'immagine del termine nel `config.json` ([R11](overview.md#r11))
+
+- [x] **Step 1** — generalizzare `HomeActivityImageResolver`: oggi le costanti `BOX_TYPE` e
+  `ITEM_TYPE` fissano `horizontal_scroll` + `activities` (righe 23-25). Serve risolvere il modello
+  a partire da `item_type`: `activities` resta `TaxonomyActivity`, un identifier di famiglia porta
+  ai termini di quella famiglia.
+- [x] **Step 2** — il box esce con `item_type` uguale all'identifier della famiglia; `res` è
+  l'identifier del termine.
+- [x] **Step 3** — `Image URL` vuoto → thumbnail 400×200 del termine; compilato → vince quello.
+  L'URL ricavato non si salva in `config_home` ([R4](overview.md#r4)).
+- [x] **Step 4** — i due valori riservati dei caroselli (`activities`, `poi_types`) non sono in
+  `TaxonomyTerm::RESERVED_TAXONOMY_IDENTIFIERS`, che protegge `activity`, `theme`, `poi-type`,
+  `where`: valutare se aggiungerli, così una famiglia non può chiamarsi come un `item_type` fisso.
+- [x] **Step 5** — test: box di `itinerary-type` con un termine con immagine e uno senza; il box
+  delle attività continua a comportarsi come prima.
+
+---
+
+### Task 10: Il `config.json` segue l'immagine del termine ([R12](overview.md#r12))
+
+- [x] **Step 1** — generalizzare `ActivityImageConfigRefresher` e
+  `RefreshAppConfigOnActivityThumbnail` ai termini: oggi `isActivityMedia()` riconosce solo
+  `TaxonomyActivity`.
+- [x] **Step 2** — trovare le app che usano quel termine in un carosello, leggendo `config_home`
+  come fa oggi per le attività.
+- [x] **Step 3** — osservare anche la cancellazione del media, come
+  `TaxonomyActivityMediaObserver`.
+- [x] **Step 4** — test: conversion completata → il `config.json` si riscrive; immagine tolta →
+  l'elemento torna senza URL.
+
+---
+
+### Task 11: Feedback a chi costruisce il carosello ([R13](overview.md#r13), [R7](overview.md#r7))
+
+- [x] **Step 1** — nella select dell'`Elemento`, segnalare nell'etichetta le tassonomie senza
+  immagine. Le options sono già costruite in PHP da `taxonomyLabel()` di
+  `HorizontalScrollItemRepeatable`: nessun JavaScript.
+- [x] **Step 2** — anteprima di sola lettura sulla detail view della Resource `App`: per ogni
+  elemento del box, la miniatura che finirà nel `config.json` (immagine della tassonomia, oppure
+  `Image URL` se compilato) e un posto vuoto dove manca. Campo `->onlyOnDetail()->asHtml()`,
+  nessun campo Nova custom e nessuna build npm.
+- [x] **Step 3** — **sanificare con `e()` l'URL reso nell'anteprima**: `image_url` è scritto a
+  mano e il contenuto finisce nella pagina come HTML. Stessa ragione della trappola sull'`help()`
+  reso con `v-html` (oc:8543).
+- [x] **Step 4** — `horizontalScrollItemsRepeater()` non chiama `->showOnDetail()`, quindi oggi
+  «Items» non compare sulla detail view: applicare la correzione già annotata nel suo docblock,
+  come fatto sul box Poi/Traccia.
+- [x] **Step 5** — riscrivere l'help di `Image URL` perché valga anche per i termini, e scrivere
+  quello del field immagine di `TaxonomyTerm`. Tutti i testi in de, en, es, fr, it.
+- [x] **Step 6** — test: un elemento la cui tassonomia non ha immagine è segnalato nella select;
+  l'anteprima mostra la miniatura del termine, rispetta l'`Image URL` compilato, e un
+  `image_url` con dentro markup esce sanificato.
+
+---
+
+### Task 12: Controlli finali dei task 7-11
+
+- [x] **Step 1** — nessuna migrazione: `git diff --stat develop -- database/` vuoto.
+- [x] **Step 2** — Pint sui soli file toccati.
+- [x] **Step 3** — PHPStan del package (`has_phpstan_ci: true`): gate prima della PR.
+- [x] **Step 4** — ogni testo nuovo tradotto in tutte e 5 le lingue di `resources/lang/*.json`.
+- [x] **Step 5** — test dei task 7-11 insieme a quelli dei task 1-4, per verificare che le
+  attività non siano regredite.

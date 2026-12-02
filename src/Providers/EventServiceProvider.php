@@ -14,7 +14,7 @@ use Wm\WmPackage\Listeners\BackupCompletedListener;
 use Wm\WmPackage\Listeners\EnforceNovaAccessOnLogin;
 use Wm\WmPackage\Listeners\FailedJobsListener;
 use Wm\WmPackage\Listeners\OrderListReorderedListener;
-use Wm\WmPackage\Listeners\RefreshAppConfigOnActivityThumbnail;
+use Wm\WmPackage\Listeners\RefreshAppConfigOnTaxonomyThumbnail;
 use Wm\WmPackage\Listeners\UpdateLastLoginAt;
 
 class EventServiceProvider extends ServiceProvider
@@ -42,7 +42,7 @@ class EventServiceProvider extends ServiceProvider
             OrderListReorderedListener::class,
         ],
         ConversionHasBeenCompletedEvent::class => [
-            RefreshAppConfigOnActivityThumbnail::class,
+            RefreshAppConfigOnTaxonomyThumbnail::class,
         ],
     ];
 

@@ -15,7 +15,7 @@ use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\Layer;
 use Wm\WmPackage\Models\Media;
 use Wm\WmPackage\Models\TaxonomyActivity;
-use Wm\WmPackage\Services\Models\App\ActivityImageConfigRefresher;
+use Wm\WmPackage\Services\Models\App\TaxonomyImageConfigRefresher;
 use Wm\WmPackage\Services\Models\MediaService;
 
 uses(TestCase::class, DatabaseTransactions::class);
@@ -80,7 +80,7 @@ it('dispatches one job per app when an app has the activity in two carousels', f
     [$activity] = refreshTestActivityWithImage();
     $app = refreshTestApp([$activity->identifier], carousels: 2);
 
-    expect((new ActivityImageConfigRefresher)->appIdsUsingActivity($activity->identifier))->toBe([$app->id]);
+    expect((new TaxonomyImageConfigRefresher)->appIdsUsingTaxonomy($activity->identifier))->toBe([$app->id]);
 });
 
 it('does not dispatch for apps whose carousels do not use the activity', function () {
@@ -141,5 +141,5 @@ it('skips apps whose config_home is not valid JSON', function () {
     DB::table('apps')->where('id', $broken->id)->update(['config_home' => 'non json']);
     $valid = refreshTestApp([$activity->identifier]);
 
-    expect((new ActivityImageConfigRefresher)->appIdsUsingActivity($activity->identifier))->toBe([$valid->id]);
+    expect((new TaxonomyImageConfigRefresher)->appIdsUsingTaxonomy($activity->identifier))->toBe([$valid->id]);
 });

@@ -5,7 +5,105 @@
 
 ## Modifiche ai requisiti
 
-Nessuna, per ora.
+### 2026-12-02 — L'immagine si estende alle tassonomie di `taxonomy_terms`
+- **Requisito:** [R9](overview.md#r9)
+- **Effetto:** aggiunto
+- **Decide:** dev (2026-12-02, dialogo di pianificazione)
+- **Perché:** il `customer_request` del ticket chiede che «le tassonomie» possano avere
+  un'immagine, al plurale, e il punto 1 di «Cosa fare» dice «le tassonomie possono avere
+  un'immagine, facoltativa». Il lavoro chiuso il 2026-12-01 ha coperto la sola
+  `TaxonomyActivity`, per la decisione riportata nella voce del 2026-12-01 «Solo
+  `TaxonomyActivity`». Il dev riprende la parte rimasta scoperta dentro la stessa PR.
+- **Scartato:** un ticket nuovo con una PR propria — terrebbe oc:9080 chiuso com'è, ma
+  spezzerebbe in due cartelle la storia dell'immagine sulle tassonomie.
+- **Testo nuovo:**
+  > Un `TaxonomyTerm` può avere un'immagine, facoltativa e una sola, caricata dalla sua Resource
+  > Nova. Il field si comporta come `icon`: compare su ogni record, famiglia o termine che sia, ed
+  > è nascosto dall'index. Caricarne una nuova sostituisce la precedente.
+
+### 2026-12-02 — I caroselli della home sanno elencare i termini di una famiglia
+- **Requisito:** [R10](overview.md#r10)
+- **Effetto:** aggiunto
+- **Decide:** dev (2026-12-02, dialogo di pianificazione)
+- **Perché:** l'immagine sul termine non arriva a nessuna uscita se non esiste un box che elenchi
+  i termini: i tre layout `horizontal_scroll` registrati in `src/Nova/App.php:940-942` coprono
+  attività, tipi di POI e poi/track, e nessuno conosce `taxonomy_terms`. È l'unico pezzo che per
+  le attività non serviva, perché il loro layout esisteva dal 2026-04-23 (commit `5e937526`).
+- **Scartato:** un layout unico con una select della famiglia dentro il box — chi configura
+  sceglierebbe da una tendina di 72 termini mescolati fra 14 famiglie; e due campi dipendenti,
+  scartati perché `dependsOn()` dentro un `Repeater` dentro un `Flexible` tocca due trappole già
+  registrate nel repo (oc:8569, oc:8675).
+- **Testo nuovo:**
+  > Il campo `config_home` della Resource `App` offre un layout `horizontal_scroll` per ogni
+  > famiglia di `taxonomy_terms` accesa sull'app, generato a runtime e non scritto nel codice.
+  > Dentro il box si scelgono i termini di quella famiglia e, per ciascuno, un `Image URL`
+  > facoltativo: le stesse operazioni dei caroselli già esistenti.
+
+### 2026-12-02 — Forma del box dei termini nel `config.json`
+- **Requisito:** [R11](overview.md#r11)
+- **Effetto:** aggiunto
+- **Decide:** dev (2026-12-02, dialogo di pianificazione)
+- **Perché:** è il contratto verso app e webapp, e segue la convenzione che il repo usa già in
+  `properties.taxonomies` del dettaglio, dove le tassonomie storiche hanno chiavi fisse e le
+  famiglie di `taxonomy_terms` compaiono con il proprio identifier.
+- **Scartato:** un `item_type` fisso (`taxonomy_terms`) con la famiglia in una chiave `taxonomy`
+  accanto — una chiave in più per un'informazione che `item_type` porta già, e una forma diversa
+  da quella che il dettaglio usa per la stessa cosa.
+- **Testo nuovo:**
+  > Nel `config.json` un box dei termini esce con `box_type: "horizontal_scroll"` e `item_type`
+  > uguale all'identifier della famiglia (per esempio `itinerary-type`). Un elemento con
+  > `Image URL` vuoto esce con la thumbnail 400×200 dell'immagine del suo termine; un elemento con
+  > `Image URL` compilato esce con quel valore. Come per le attività ([R4](overview.md#r4)), l'URL
+  > ricavato non si salva in `config_home`.
+
+### 2026-12-02 — Il `config.json` segue l'immagine del termine
+- **Requisito:** [R12](overview.md#r12)
+- **Effetto:** aggiunto
+- **Decide:** dev (2026-12-02, dialogo di pianificazione)
+- **Perché:** la conversion 400×200 è asincrona, quindi al salvataggio l'URL non esiste ancora:
+  senza questo requisito il carosello resterebbe con l'immagine vuota fino alla successiva
+  scrittura del `config.json`. È lo stesso problema già risolto per le attività da
+  [R5](overview.md#r5), con lo stesso meccanismo.
+- **Testo nuovo:**
+  > Quando a un termine si aggiunge, si sostituisce o si toglie l'immagine, il `config.json` delle
+  > app che lo usano in un carosello si riscrive da sé, senza che nessuno riapra la Resource `App`.
+
+### 2026-12-02 — Chi costruisce il carosello vede l'immagine che verrà usata
+- **Requisito:** [R13](overview.md#r13)
+- **Effetto:** aggiunto
+- **Decide:** dev (2026-12-02, dialogo di pianificazione)
+- **Perché:** oggi nel form il field `Image URL` è vuoto e l'help è un testo fisso: chi configura
+  non sa se la tassonomia scelta ha davvero un'immagine, e se non ce l'ha l'elemento esce senza,
+  cosa che si scopre solo guardando l'app. Con quattordici famiglie l'help non può più descrivere
+  tutti i casi.
+- **Scartato:** l'anteprima dentro il form, che cambia al cambiare dell'`Elemento`: richiede un
+  campo reattivo dentro un `Repeater` dentro un `Flexible`, cioè la trappola oc:8675 (i campi di
+  un layout Flexible si scambiano i valori fra gruppi per il clone superficiale di
+  `Layout::cloneField()`). Resta un miglioramento possibile più avanti.
+- **Testo nuovo:**
+  > [UX] Chi costruisce un carosello vede l'immagine che verrà usata, in due momenti. Mentre
+  > sceglie: l'etichetta nella select dell'`Elemento` segnala le tassonomie senza immagine.
+  > Dopo aver salvato: la detail view della Resource `App` mostra, per ogni elemento del box, la
+  > miniatura che finirà nel `config.json` — l'immagine della tassonomia, oppure l'`Image URL` se
+  > compilato — e un posto vuoto dove l'immagine manca. L'anteprima è di sola lettura e l'URL che
+  > vi compare è sanificato con `e()`, perché `image_url` è scritto a mano e il contenuto finisce
+  > nella pagina come HTML (stessa ragione della trappola sull'`help()` reso con `v-html`).
+
+### 2026-12-02 — L'help di `Image URL` deve parlare anche dei termini
+- **Requisito:** [R7](overview.md#r7)
+- **Effetto:** modificato
+- **Decide:** dev (2026-12-02, dialogo di pianificazione)
+- **Perché:** il testo approvato nomina solo attività e tipi di POI. Con i caroselli dei termini
+  diventa inesatto: un elemento di una famiglia senza immagine si comporta come un'attività, non
+  come un tipo di POI. Il commento nel codice spiega perché l'help è uno solo per tutti i layout:
+  un elemento ricaricato non sa a quale layout appartiene.
+- **Testo nuovo:**
+  > [UX] L'help del field `Image URL` degli elementi dei caroselli delle tassonomie dice cosa
+  > succede quando resta vuoto: si usa l'immagine caricata sulla tassonomia scelta — attività o
+  > termine — e l'elemento resta senza immagine se quella tassonomia non ne ha una, come accade
+  > sempre per i tipi di POI, che un'immagine non possono averla. L'help del field immagine di
+  > `TaxonomyActivity` e di `TaxonomyTerm` dice dove viene usata. I testi nuovi sono in tutte le
+  > lingue di `resources/lang/` (de, en, es, fr, it).
 
 ## Divergenze dal piano, task per task
 
@@ -45,6 +143,62 @@ Task di [R5](overview.md#r5). Due differenze dal piano:
 
 ## Bug trovati
 
+### 2026-12-02 — Le conversion fallivano dopo il rename del listener
+Trovato dal dev provando in Nova: l'immagine caricata su un termine non compariva nell'anteprima,
+e il media aveva una sola conversion su dodici. La causa non era il codice ma il worker:
+`PerformConversionsJob` falliva con `ReflectionException: Class
+"Wm\WmPackage\Listeners\RefreshAppConfigOnActivityThumbnail" does not exist`. È la trappola già
+scritta in `.claude/rules/job-e-import.md` — un worker Horizon già avviato gira con le classi
+caricate prima della modifica — più il fatto che **un job accodato prima del rename porta il nome
+vecchio serializzato nel payload** e fallisce al retry.
+Risolto riavviando Horizon e rigenerando la conversion (`media-library:regenerate --ids=`). Dopo
+il riavvio nessun fallimento: l'unico job rotto era antecedente.
+**Per il rilascio:** dopo il deploy serve `horizon:terminate`, e i job di conversion eventualmente
+in coda in quel momento vanno rilanciati, perché cercano il listener col nome vecchio.
+
+### 2026-12-02 — L'anteprima diceva «senza immagine» su un'attività che l'immagine ce l'ha
+Trovato dal dev provando in Nova, su `horse`, il cui media ha `thumbnail_400_200: true`. Due cause
+sovrapposte, entrambe sulla forma del dato che l'anteprima riceve:
+- gli elementi del Repeater arrivano come blocchi `{type, fields}`, mentre in `config_home` sono
+  piatti: l'anteprima leggeva un `res` che lì non c'è. Ora regge tutte e due le forme;
+- il gruppo Flexible, sulla detail view, è un array con gli attributi annidati sotto `attributes`,
+  non al primo livello. Ora si cerca in tutte e tre le forme (oggetto Layout, array piatto, array
+  con `attributes`).
+Un elemento senza `res` ora viene saltato invece di diventare una card vuota (era un rilievo della
+review).
+
+### 2026-12-02 — `showOnDetail()` sul Repeater rompeva la detail view della App
+Trovato dal dev provando in Nova: «Attempt to read property "items" on array». Il docblock di
+`horizontalScrollItemsRepeater()` annotava il `->showOnDetail()` mancante come bug da correggere
+«if/when this box gets the same treatment» del box Poi/Traccia: quel trattamento è un `get()`
+proprio nel preset. Senza, `Presets\JSON::get()` di Nova fa `$model->{$attribute}` e sulla detail
+view il gruppo Flexible arriva come **array**, non come modello. Il `showOnDetail()` è stato tolto
+e il docblock ora riporta la causa precisa invece dell'invito a correggere. Il riepilogo sul
+dettaglio lo dà il campo `Preview`, che mostra anche le immagini.
+Stesso difetto nell'anteprima, corretto insieme: leggeva gli `items` solo da un oggetto, e sulla
+detail view riceve un array.
+
+### 2026-12-02 — Il carosello di una tassonomia si salvava sempre vuoto
+Trovato dalla review a contesto fresco, confermato sul codice e riprodotto con un test.
+`ConfigHomeResolver::resolveTaxonomyItem()` conosceva solo `activities` e `poi_types` e tornava
+`[]` per ogni altro `item_type`; `fromRepeaterItems()` scarta gli elementi con risultato vuoto.
+Effetto: si configurava il carosello in Nova, si salvava, e `config_home` riceveva `"items": []`.
+I test non l'avevano colto perché coprivano la lettura e la scrittura del `config.json`, non il
+percorso di salvataggio dal form. Risolto con il ramo dei termini e un test di round-trip
+(`stores the items of a taxonomy carousel instead of emptying them on save`).
+
+### 2026-12-02 — L'anteprima rubava gli elementi al Repeater
+Il campo dell'anteprima usava l'attributo `items`, lo stesso del Repeater: due campi con lo stesso
+attributo nello stesso layout si sovrascrivono nel `fill`, e il carosello delle attività perdeva
+gli elementi al salvataggio. L'ha colto un test esistente del lavoro precedente. L'anteprima usa
+ora `items_preview` e legge il valore dal gruppo in `resolveUsing()`.
+
+### 2026-12-02 — Spegnere una tassonomia cancellava il suo carosello
+I layout si generavano dalle sole tassonomie accese sull'app. Un box salvato la cui tassonomia
+veniva staccata restava senza layout, e il primo salvataggio dell'App — anche di un campo
+scollegato — lo cancellava da `config_home`. Ora i layout si generano anche per le tassonomie già
+citate in `config_home`.
+
 ### 2026-12-01 — Un media su una `TaxonomyActivity` non si poteva creare
 `GeometryModel::getMorphClass()` restituisce `'App\\Models\\'.class_basename($this)`, quindi il media
 di un'attività si salva con `model_type` `App\Models\TaxonomyActivity`. In forestas quella classe non
@@ -71,6 +225,48 @@ shard; la suite lanciata come sulla CI (package da solo, PHP 8.4, Laravel 12, No
 usa e getta) dà 2282 test passati e 9 saltati. La regola ora è in `.claude/rules/test.md`.
 
 ## Decisioni
+
+### 2026-12-02 — Refresher, listener e observer rinominati e generalizzati
+`ActivityImageConfigRefresher` → `TaxonomyImageConfigRefresher`,
+`RefreshAppConfigOnActivityThumbnail` → `RefreshAppConfigOnTaxonomyThumbnail`,
+`TaxonomyActivityMediaObserver` → `TaxonomyMediaObserver`. Stessa ragione del resolver: ora
+valgono per le attività **e** per `taxonomy_terms`, e il nome con «Activity» ne descriveva metà.
+L'identifier non si cerca più con una query su `TaxonomyActivity`, ma risolvendo la classe dal
+`model_type` del media: così vale per qualunque tassonomia senza un ramo per tipo.
+
+### 2026-12-02 — `activities` e `poi_types` non entrano fra gli identifier riservati
+`TaxonomyTerm::RESERVED_TAXONOMY_IDENTIFIERS` protegge `activity`, `theme`, `poi-type`, `where`,
+e un test (`TaxonomyTermReservedIdentifierTest`) impone che coincida **esattamente** con le chiavi
+di `DetailTaxonomiesService::LEGACY_TAXONOMIES`: è la riserva del dettaglio, non quella dei
+caroselli. Aggiungerci i due valori dei caroselli romperebbe quel test e confonderebbe due
+riserve diverse. Rischio residuo accettato: una tassonomia creata con identifier `activities` o
+`poi_types` produrrebbe un `item_type` che collide con i due valori fissi dei caroselli. Richiede
+che qualcuno scelga a mano proprio quei nomi.
+
+### 2026-12-02 — `HomeActivityImageResolver` rinominato in `HomeTaxonomyImageResolver`
+Il resolver ora riempie l'`image_url` per le attività **e** per i termini di `taxonomy_terms`:
+il nome con «Activity» descriveva solo metà del suo lavoro. Rinominato con `git mv` perché la PR
+non è ancora mergiata e nessuno fuori dal branch dipende da quel nome. Il metodo statico
+`activityIdentifiers()` diventa `taxonomyIdentifiers()` per la stessa ragione.
+
+### 2026-12-02 — La chiave del layout di una tassonomia è il suo identifier
+Il layout generato si chiama `horizontal_scroll_<identifier>`, e quella chiave finisce dentro
+`config_home`. Se la tassonomia venisse rinominata o cancellata, il box salvato resterebbe con una
+chiave senza layout corrispondente. Non costruiamo una protezione: l'identifier di una tassonomia
+è **già** una chiave stabile usata altrove — nei `LABELS` del `config.json`, in
+`properties.taxonomies` del dettaglio e nei filtri dei frontend — quindi rinominarlo è una rottura
+che esiste prima e indipendentemente da questo lavoro. Il carosello non aggiunge un rischio
+nuovo, usa la stessa chiave di tutti gli altri.
+
+### 2026-12-02 — Nessun alias nella `morphMap` per `TaxonomyTerm`
+Per `TaxonomyActivity` l'alias `App\Models\TaxonomyActivity` era obbligatorio, perché
+`GeometryModel::getMorphClass()` scrive il tipo come `App\Models\<Classe>` e senza alias il
+media non si poteva creare. `TaxonomyTerm` estende `Illuminate\Database\Eloquent\Model` e usa
+quindi il `getMorphClass()` di Laravel. Verificato creando un media in transazione e leggendo la
+riga: `model_type = Wm\WmPackage\Models\TaxonomyTerm`. Nessun alias aggiunto.
+Come per le attività, il media prende `app_id` dalla prima App e la geometria di ripiego di
+`MediaObserver::setDefaultValues()`: `taxonomy_terms` non ha né `app_id` né `geometry`. Nessuna
+eccezione, il media si crea; resta il cleanup già annotato per le attività.
 
 ### 2026-12-01 — Tag associati al ticket
 Associati su Orchestrator, con il sì del dev: `wm-package` (id 635) e `forestas` (id 676). Tag di
@@ -176,6 +372,22 @@ per tornare indietro: senza la feature, un elemento svuotato esce con `""`.
 | `horse` | `https://forestas.uat.maphub.it/wmfe/forestasuat/1/media/16026/ippovie_400x200.jpg` |
 
 ## Follow-up
+
+- **Un box `horizontal_scroll` con un `item_type` sconosciuto** riceve comunque `image_url: ""`
+  su ogni elemento, e può far partire un `UpdateAppConfigJob` per app che quella tassonomia non la
+  usano: `HomeTaxonomyImageResolver::isTaxonomyBox()` riconosce un carosello per esclusione
+  (`item_type` non vuoto e diverso da `poi_types`), mentre `ConfigHomeResolver` lo riconosce per
+  prefisso della chiave. Due regole per la stessa decisione: un predicato condiviso le
+  riunirebbe. Spreco, non corruzione.
+- **L'anteprima della detail view esegue due query per carosello** a ogni render, perché istanzia
+  `HomeTaxonomyImageResolver` per ciascun gruppo.
+- **Un elemento senza `res`** compare nell'anteprima come card vuota invece di essere saltato.
+- **Le etichette della select delle attività** ora possono portare il suffisso «senza immagine», e
+  l'ordinamento `->sort()` lavora sulle etichette suffissate: l'ordine di quella tendina può
+  cambiare rispetto a prima.
+- **Una tassonomia con identifier `activities`** è esclusa dalla generazione dei layout per non
+  collidere con il carosello nativo. `poi_types` non è un caso possibile: l'identifier deve essere
+  kebab-case e l'underscore viene rifiutato dal modello.
 
 - **Il carosello «Catalogo» del sito** (8 `itinerary-type` di `taxonomy_terms` più i cammini) non
   ha immagini: nessun layout `horizontal_scroll` elenca termini di `taxonomy_terms`, e su UAT

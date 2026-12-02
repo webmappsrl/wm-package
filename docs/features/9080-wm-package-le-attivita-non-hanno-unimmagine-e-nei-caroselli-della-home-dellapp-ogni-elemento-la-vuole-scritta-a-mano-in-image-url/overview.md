@@ -1,5 +1,6 @@
 > Ticket: oc:9080
-> Stato: chiusa il 2026-12-01 · approvata il 2026-12-01
+> Stato: approvata il 2026-12-01 · chiusa il 2026-12-01 · riaperta il 2026-12-02 per i
+> requisiti aggiunti in «Modifiche ai requisiti» di [notes.md](notes.md)
 
 # wm-package: le attività non hanno un'immagine, e nei caroselli della home dell'app ogni elemento la vuole scritta a mano in Image URL
 

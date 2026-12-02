@@ -336,7 +336,7 @@ class AppConfigService extends AppBaseService
             if (is_array($decoded)) {
                 // Gli elementi dei caroselli delle attività senza Image URL prendono l'immagine
                 // dell'attività: si aggiunge qui, non si salva in config_home (oc:9080).
-                $data = (new HomeActivityImageResolver)->resolve($decoded);
+                $data = (new HomeTaxonomyImageResolver)->resolve($decoded);
             } else {
                 // Un config_home illeggibile non deve far morire la scrittura del config.json:
                 // resta la home di partenza, con il solo titolo (oc:9080).
