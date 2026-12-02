@@ -310,7 +310,6 @@
     "Items": "Elementi",
     "Leave empty if you are filling in Poi instead.": "Lascia vuoto se stai compilando Poi.",
     "Leave empty if you are filling in Track instead.": "Lascia vuoto se stai compilando Traccia.",
-    "Optional in Nova; include in config when you have a card image URL.": "Opzionale in Nova; includi nel config se hai un URL immagine per la scheda.",
     "Overrides the default taxonomy label for this item in config JSON; leave empty to use the taxonomy name.": "Sostituisce l’etichetta predefinita della taxonomy per questo elemento nel JSON di config; lascia vuoto per usare il nome della taxonomy.",
     "Title": "Titolo",
     "Please upload a valid file.": "Carica un file valido.",
@@ -762,5 +761,12 @@
     "users on the map": "utenti sulla mappa",
     "in the last 30 minutes": "negli ultimi 30 minuti",
     "Updated at :time": "aggiornato alle :time",
-    "All routes": "Tutti i percorsi"
+    "All routes": "Tutti i percorsi",
+    "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Usata nei caroselli delle attività della home dell'app quando un elemento non ha un URL immagine. Un'immagine sola: caricarne una nuova sostituisce quella attuale.",
+    "no image": "senza immagine",
+    "Horizontal Scroll": "Scorrimento orizzontale",
+    "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Usata nei caroselli delle tassonomie della home dell'app quando un elemento non ha Image URL. Una sola immagine: caricandone un'altra sostituisce questa.",
+    "Preview": "Anteprima",
+    "No items yet.": "Nessun elemento.",
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Se resta vuoto: si usa l'immagine caricata sulla tassonomia scelta, e l'elemento resta senza immagine se quella tassonomia non ne ha una — come succede sempre per i tipi di POI, che un'immagine non possono averla. Se lo compili, vince questo URL."
 }

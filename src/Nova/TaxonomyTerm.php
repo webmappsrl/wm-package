@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Nova;
 
+use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
 use Illuminate\Database\Eloquent\Builder;
 use Kongulov\NovaTabTranslatable\NovaTabTranslatable;
 use Laravel\Nova\Fields\BelongsTo;
@@ -141,6 +142,12 @@ class TaxonomyTerm extends AbstractTaxonomyResource
             IconSelect::make(__('Icon'), 'icon')
                 ->loadFromIconsFile()
                 ->hideFromIndex(),
+            // Come `icon`: nessun canSee, quindi su tassonomie e termini, e fuori dall'index.
+            // Niente ->rules(): sui campi media valida l'intera collection e blocca ogni
+            // salvataggio (oc:8247).
+            Images::make(__('Image'), 'default')
+                ->hideFromIndex()
+                ->help(__('Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.')),
             Number::make(__('Sort order'), 'sort_order')
                 ->default(0)
                 ->sortable()
