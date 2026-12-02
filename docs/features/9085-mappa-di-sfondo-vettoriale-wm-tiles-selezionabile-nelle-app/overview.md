@@ -1,5 +1,5 @@
 > Ticket: oc:9085
-> Stato: approvata il 2026-12-01
+> Stato: chiusa il 2026-12-02 · approvata il 2026-12-01
 
 # Mappa di sfondo vettoriale (wm-tiles) selezionabile nelle app — backend
 
@@ -48,10 +48,15 @@ essere automatica», «Di base mettilo sull'app di test del Map».
 ## Requisiti
 
 - <a id="r1"></a>**R1** — Ogni mappa della tabella `tiles` dichiara se è raster o vettoriale. Le mappe esistenti, e ogni mappa creata senza indicarlo, sono raster.
-- <a id="r2"></a>**R2** — Esiste una mappa «Webmapp vettoriale» (label `it` «Webmapp vettoriale», `en` «Webmapp vector»), di tipo vettoriale, con `server_xyz` uguale a `https://tiles.maphub.it/style-openlayers.json`. Arriva anche agli shard che hanno già migrato la tabella `tiles`, e non viene associata a nessuna App.
+  - Verifica: a mano — Claude con il dev, 2026-12-01: in `maphub` locale `migrate` aggiunge `source_type` con default `raster`, le righe esistenti risultano raster; [Tile.php](../../../src/Models/Tile.php) › `$attributes` dà `raster` a una mappa creata senza tipo
+- <a id="r2"></a>**R2** — Esiste una mappa «Vector tile» (label `it` e `en` «Vector tile»), di tipo vettoriale, con `server_xyz` uguale a `https://tiles.maphub.it/style-openlayers.json`. Arriva anche agli shard che hanno già migrato la tabella `tiles`, e non viene associata a nessuna App.
+  - Verifica: a mano — Claude con il dev, 2026-12-01 e 2026-12-02: in `maphub` locale, su una tabella `tiles` già migrata, la migration pubblicata con `publish-missing-migrations` crea la riga `webmapp_vector` senza righe in `app_tile`, e un secondo `migrate` risponde «Nothing to migrate»; la label «Vector tile» è nello stub dal 2026-12-02 e nel database locale (aggiornata con `tinker`), e il `config.json` dell'App 1 mostra «Vector tile»
 - <a id="r3"></a>**R3** — Nella Resource Nova `Tile` il tipo si vede e si sceglie, e l'help di `server_xyz` spiega che per una mappa vettoriale il valore è l'URL dello style JSON (eventuale `?set=` compreso). Il salvataggio rifiuta le combinazioni che darebbero una mappa vuota: una raster senza `{z}`, `{x}` e `{y}` nell'URL, una vettoriale che li contiene. Una variante per cliente si crea come riga nuova, senza toccare il codice.
+  - Verifica: a mano — Claude con il dev, 2026-12-01: il dev ha scelto la mappa vettoriale per l'App 1 dalla Resource Nova in locale; la validazione di `server_xyz` provata con sei casi in `tinker` (raster con e senza segnaposto, `{-y}`, vettoriale con e senza segnaposto) — vedi «Bug trovati» in [notes.md](notes.md#bug-trovati)
 - <a id="r4"></a>**R4** — Il `config.json` porta in `MAP.controls.tiles` il tipo di ogni mappa nella chiave `source_type` (`raster` o `vector`). Per una mappa vettoriale l'URL dello style va nella chiave `style_url`, mentre `url` e il valore in `MAP.tiles` contengono la raster di ripiego `AppTiles::webmapp`: un'app che non conosce le chiavi nuove mostra e scarica quella. Per le mappe raster le chiavi di oggi non cambiano.
+  - Verifica: a mano — Claude, 2026-12-01: script `tinker` in transazione con rollback, vettoriale prima mappa dell'App 1 — `url` e `MAP.tiles` = raster Webmapp, `source_type: vector`, `style_url` = style, raster identiche a prima più `source_type: raster` (vedi Task 3 in [notes.md](notes.md#task-3-configjson-retrocompatibile))
 - <a id="r5"></a>**R5** — Lo story share usa come sfondo la prima mappa **raster** dell'App; se l'App ha solo mappe vettoriali, usa il ripiego `AppTiles::webmapp`. Non fallisce più quando la prima mappa è vettoriale.
+  - Verifica: a mano — Claude, 2026-12-01: stesso script, `resolveTileUrlTemplate` restituisce il template Webmapp con la vettoriale prima mappa e con la vettoriale unica mappa (vedi Task 4 in [notes.md](notes.md#task-4-story-share-senza-vettoriali))
 
 ## Rischi
 
@@ -74,11 +79,11 @@ essere automatica», «Di base mettilo sull'app di test del Map».
 
 ## Moduli toccati
 
-Previsti, tutti in `wm-package`:
+Tutti in `wm-package`:
 
-- `database/migrations/` — nuovo stub `zz_…` con la colonna del tipo e la riga «Webmapp vettoriale»
+- `database/migrations/zz_2026_12_01_000001_add_source_type_to_tiles_table.php.stub` — colonna del tipo e riga «Vector tile»
 - `src/Models/Tile.php`
-- `src/Nova/Tile.php`
+- `src/Nova/Tile.php`, `src/Nova/App.php` (riscrittura del `config.json` dopo il `sync()` delle mappe)
 - `src/Services/Models/App/AppConfigService.php`
 - `src/Services/Models/StoryShare/MapRenderService.php`
-- `resources/lang/*.json` — le stringhe nuove della Resource `Tile`
+- `resources/lang/en.json`, `resources/lang/it.json`

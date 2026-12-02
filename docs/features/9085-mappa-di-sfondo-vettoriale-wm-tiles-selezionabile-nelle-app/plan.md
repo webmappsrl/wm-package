@@ -1,5 +1,5 @@
 > Ticket: oc:9085
-> Stato: approvato il 2026-12-01
+> Stato: seguito, con 3 divergenze annotate in notes.md · approvato il 2026-12-01
 
 # Mappa di sfondo vettoriale — piano del backend (wm-package)
 

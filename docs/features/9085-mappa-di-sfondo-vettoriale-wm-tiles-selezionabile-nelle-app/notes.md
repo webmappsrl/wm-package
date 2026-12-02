@@ -5,7 +5,13 @@
 
 ## Modifiche ai requisiti
 
-Nessuna.
+### 2026-12-02 — La mappa si chiama «Vector tile»
+
+- **Requisito:** [R2](overview.md#r2)
+- **Effetto:** modificato
+- **Decide:** dev, su indicazione di Giuseppe Bonfanti nello scrum del 2026-12-02 (nome provvisorio; quello definitivo è ancora da decidere). Dettaglio in «Decisioni».
+- **Testo nuovo:**
+  > Esiste una mappa «Vector tile» (label `it` e `en` «Vector tile»), di tipo vettoriale, con `server_xyz` uguale a `https://tiles.maphub.it/style-openlayers.json`. Arriva anche agli shard che hanno già migrato la tabella `tiles`, e non viene associata a nessuna App.
 
 ## Divergenze dal piano, task per task
 
