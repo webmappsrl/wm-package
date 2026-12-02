@@ -103,6 +103,45 @@ Debito noto (oc:8911):
 - su Laravel 11 (carg) un rollback della transazione dopo il dispatch non libera il lock unico del
   job, che resta preso fino a `uniqueFor`; da Laravel 12 lo libera `Queue::enqueueUsing()`.
 
+### Immagine delle tassonomie nei caroselli della home (`HOME`)
+
+Un elemento di un box `horizontal_scroll` con `image_url` vuoto (o di soli spazi) esce nel
+`config.json` con la thumbnail 400×200 dell'immagine della tassonomia scelta; un `image_url`
+compilato vince. L'`item_type` del box dice quale tassonomia cercare: `activities` sono le
+`TaxonomyActivity`, `poi_types` i tipi di POI — che un'immagine non possono averla e restano come
+sono — e **qualunque altro valore è l'identifier di una tassonomia di `taxonomy_terms`**, i cui
+elementi sono i suoi termini. È la stessa convenzione di `properties.taxonomies` nel dettaglio,
+dove le tassonomie storiche hanno chiavi fisse e le altre compaiono con il proprio identifier.
+
+I layout di quei caroselli non sono scritti nel codice: la Resource `App` ne genera uno per ogni
+tassonomia accesa sull'app, più quelle già citate in `config_home` — altrimenti spegnerne una
+cancellerebbe il box salvato al primo salvataggio. Il dettaglio è nei docblock di
+`HomeTaxonomyImageResolver` e `TaxonomyImageConfigRefresher` (oc:9080). Perché è fatto così:
+
+- **L'URL si aggiunge alla scrittura del `config.json`, non si salva in `config_home`**: nel form
+  di Nova il field `Image URL` resta vuoto, e il carosello segue l'immagine attuale dell'attività
+  senza che qualcuno debba risalvare l'App (oc:9080).
+- **Finché la thumbnail non è generata l'elemento esce con `""`**: con un URL che risponde 404
+  `wm-core` mostra un'immagine rotta invece della sua foto di ripiego
+  (`box/box/box.component.html`, `[src]="data.image_url?data.image_url:defaultPhotoPath"`,
+  verificato su `develop` il 2026-12-01) (oc:9080).
+- **La riscrittura parte quando la thumbnail è pronta** (`ConversionHasBeenCompletedEvent`), non
+  dopo un ritardo fisso: le conversion stanno sulla coda `default` con quelle dell'import, e
+  un'attesa fissa può finire prima del file. Per i media dei layer resta invece il ritardo di 10
+  secondi di `LayerMediaObserver` descritto sopra (oc:9080).
+- **Un'immagine sola per attività** (collection `default` `singleFile()`): il carosello non deve
+  scegliere fra più foto, e un riordino in Nova non scatenerebbe nessuna riscrittura (oc:9080).
+- **Un'immagine sola per tassonomia** vale anche per i termini: `TaxonomyTerm` non deriva da
+  `GeometryModel`, quindi dichiara da sé collection e conversion, con `User` come precedente
+  (oc:9080).
+- **Chi configura vede cosa otterrà**: la select dell'elemento segnala le tassonomie senza
+  immagine, e la detail view mostra un'anteprima con la miniatura, il nome tradotto e l'icona.
+  L'anteprima passa dallo stesso `HomeTaxonomyImageResolver` che scrive il file, così non può
+  divergere da ciò che l'app riceve; l'`image_url`, scritto a mano, è sanificato con `e()` (oc:9080).
+- Il media di un'attività si crea solo grazie a un alias nella `morphMap`; per un `TaxonomyTerm`
+  quell'alias **non serve**, perché non eredita `getMorphClass()` da `GeometryModel`: vedi la
+  trappola in `.claude/rules/modelli.md` (oc:9080).
+
 ### Theme
 
 Lo storage resta `properties->theme->*` in **snake_case** (`primary_color`, `secondary_color`,
@@ -222,6 +261,16 @@ risposte leggere (oc:8176).
   `User belongsTo App` via `users.app_id` — nel farlo si è scoperto che quella colonna non viene
   mai popolata dal flusso di signup live. Bug preesistente e reale, segnalato come indipendente,
   non risolto (oc:8183).
+
+- L'immagine dell'attività nel carosello si poteva risolvere al salvataggio dell'App, come fa
+  `ConfigHomeResolver::mergeItemImage()` per il carosello POI/tracce: scartato, perché l'URL
+  finirebbe in `config_home`, ricomparirebbe nel form come se fosse scritto a mano e un cambio
+  d'immagine dell'attività non arriverebbe più al carosello. Per il sito WordPress, che doveva
+  leggere le stesse immagini, sono stati scartati una sezione nuova del `config.json` e
+  l'`image_url` nelle opzioni di `MAP.filters.activities`: il sito legge gli stessi box di `HOME`
+  della webapp, e `wm-core` copia dentro ogni elemento del carosello l'opzione del filtro con
+  `identifier` uguale al suo `title`, che vincerebbe sull'immagine scritta a mano
+  (`store/conf/conf.selector.ts`, `confHOME`, verificato su `develop` il 2026-12-01) (oc:9080).
 
 ## Il `config.json` dopo un import da GeoHub (oc:8488)
 

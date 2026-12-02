@@ -85,9 +85,12 @@ class HorizontalScrollItemRepeatable extends Repeatable
             ->nullable()
             ->help(__('Overrides the default taxonomy label for this item in config JSON; leave empty to use the taxonomy name.'));
 
+        // Un solo testo per tutti i caroselli: un elemento ricaricato non sa a quale layout
+        // appartiene (defaultTaxonomyOptionsForSelect() li unisce), e i layout delle tassonomie di
+        // `taxonomy_terms` sono generati a runtime, uno per famiglia (oc:9080).
         $fields[] = Text::make(__('Image URL'), 'image_url')
             ->nullable()
-            ->help(__('Optional in Nova; include in config when you have a card image URL.'));
+            ->help(__('If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.'));
 
         return $fields;
     }

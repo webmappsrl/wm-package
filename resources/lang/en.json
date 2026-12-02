@@ -293,7 +293,6 @@
     "Leave empty if you are filling in Poi instead.": "Leave empty if you are filling in Poi instead.",
     "Leave empty if you are filling in Track instead.": "Leave empty if you are filling in Track instead.",
     "Items": "Items",
-    "Optional in Nova; include in config when you have a card image URL.": "Optional in Nova; include in config when you have a card image URL.",
     "Overrides the default taxonomy label for this item in config JSON; leave empty to use the taxonomy name.": "Overrides the default taxonomy label for this item in config JSON; leave empty to use the taxonomy name.",
     "Title": "Title",
     "Accessibility": "Accessibility",
@@ -732,5 +731,12 @@
     "users on the map": "users on the map",
     "in the last 30 minutes": "in the last 30 minutes",
     "Updated at :time": "updated at :time",
-    "All routes": "All routes"
+    "All routes": "All routes",
+    "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.",
+    "no image": "no image",
+    "Horizontal Scroll": "Horizontal Scroll",
+    "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.",
+    "Preview": "Preview",
+    "No items yet.": "No items yet.",
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used."
 }

@@ -332,11 +332,17 @@ class AppConfigService extends AppBaseService
             Log::info('Config home found', [
                 'config_home' => $configHome,
             ]);
-            if (is_string($configHome)) {
-                $data = json_decode($configHome, true);
-            } elseif (is_array($configHome)) {
-                // Se config_home è già un array, lo usiamo direttamente
-                $data = $configHome;
+            $decoded = is_string($configHome) ? json_decode($configHome, true) : $configHome;
+            if (is_array($decoded)) {
+                // Gli elementi dei caroselli delle attività senza Image URL prendono l'immagine
+                // dell'attività: si aggiunge qui, non si salva in config_home (oc:9080).
+                $data = (new HomeTaxonomyImageResolver)->resolve($decoded);
+            } else {
+                // Un config_home illeggibile non deve far morire la scrittura del config.json:
+                // resta la home di partenza, con il solo titolo (oc:9080).
+                Log::warning('config_home is not valid JSON, home falls back to the title box', [
+                    'app_id' => $this->app->id,
+                ]);
             }
         } elseif ($this->app->layers->count() > 0) {
             foreach ($this->app->layers()->orderBy('rank')->get() as $layer) {

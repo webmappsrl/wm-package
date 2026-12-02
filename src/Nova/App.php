@@ -50,6 +50,9 @@ use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollPoiTrackRepeaterJsonPr
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollRepeaterJsonPreset;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigHomeResolver;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigOverlaysResolver;
+use Wm\WmPackage\Services\DetailTaxonomiesService;
+use Wm\WmPackage\Services\IconSvgService;
+use Wm\WmPackage\Services\Models\App\HomeTaxonomyImageResolver;
 use Wm\WmPackage\Services\Models\UgcTrackMatchingService;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
 use Wm\WmPackage\Services\TaxonomyWhereDisplayService;
@@ -931,20 +934,311 @@ class App extends Resource
                     ])
                     ->headingLevels([2, 3, 4]),*/
             ]),
-            Flexible::make('config_home')
-                ->resolver(ConfigHomeResolver::class)
-                ->menu('flexible-search-menu')
-                ->button('Aggiungi contenuto')
-                ->help("Configurazione della home page dell'app")
-                ->addLayout('Titolo', 'title', $this->title_layout())
-                ->addLayout(__('Horizontal Scroll Activities'), 'horizontal_scroll_activities', $this->horizontal_scroll_activities_layout())
-                ->addLayout(__('Horizontal Scroll POI Types'), 'horizontal_scroll_poi_types', $this->horizontal_scroll_poi_types_layout())
-                ->addLayout(__('Horizontal Scroll Poi/Track'), 'horizontal_scroll_poi_track', $this->horizontal_scroll_poi_track_layout())
-                ->addLayout('Layer', 'layer', $this->layer_layout())
-                ->addLayout('Slug', 'slug', $this->slug_layout())
-                ->addLayout('External URL', 'external_url', $this->external_url_layout())
-                ->confirmRemove('Sei sicuro di voler eliminare questo elemento?', 'Elimina', 'Annulla'),
+            $this->configHomeField(),
         ];
+    }
+
+    /**
+     * Il campo `config_home`. I layout dei caroselli delle tassonomie di `taxonomy_terms` non
+     * sono scritti qui: ce n'è uno per ogni tassonomia accesa sull'app, aggiunto a runtime da
+     * `taxonomyScrollLayouts()` (oc:9080).
+     */
+    protected function configHomeField(): Flexible
+    {
+        $field = Flexible::make('config_home')
+            ->resolver(ConfigHomeResolver::class)
+            ->menu('flexible-search-menu')
+            ->button('Aggiungi contenuto')
+            ->help("Configurazione della home page dell'app")
+            ->addLayout('Titolo', 'title', $this->title_layout())
+            ->addLayout(__('Horizontal Scroll Activities'), 'horizontal_scroll_activities', $this->horizontal_scroll_activities_layout())
+            ->addLayout(__('Horizontal Scroll POI Types'), 'horizontal_scroll_poi_types', $this->horizontal_scroll_poi_types_layout())
+            ->addLayout(__('Horizontal Scroll Poi/Track'), 'horizontal_scroll_poi_track', $this->horizontal_scroll_poi_track_layout());
+
+        foreach ($this->taxonomyScrollLayouts() as $layout) {
+            $field->addLayout($layout['title'], $layout['name'], $layout['fields']);
+        }
+
+        return $field
+            ->addLayout('Layer', 'layer', $this->layer_layout())
+            ->addLayout('Slug', 'slug', $this->slug_layout())
+            ->addLayout('External URL', 'external_url', $this->external_url_layout())
+            ->confirmRemove('Sei sicuro di voler eliminare questo elemento?', 'Elimina', 'Annulla');
+    }
+
+    /**
+     * Un layout per ogni tassonomia accesa sull'app: solo le tassonomie, non i loro termini, e
+     * solo su un'App già salvata — in creazione non c'è ancora un id da cui ricavarle.
+     *
+     * @return array<int, array{name: string, title: string, fields: array}>
+     */
+    protected function taxonomyScrollLayouts(): array
+    {
+        $appId = $this->resource->id ?? null;
+
+        if ($appId === null || ! DetailTaxonomiesService::hasTaxonomyTermsTables()) {
+            return [];
+        }
+
+        return TaxonomyTerm::query()
+            ->taxonomies()
+            ->where(function ($query) use ($appId) {
+                // Le tassonomie accese sull'app, più quelle già citate in `config_home`: senza le
+                // seconde, spegnere una tassonomia farebbe sparire il suo layout e il box salvato
+                // verrebbe cancellato dal primo salvataggio dell'App (oc:9080).
+                $query->whereIn('id', TaxonomyTerm::query()->taxonomies()->forApp($appId)->select('id'))
+                    ->orWhereIn('identifier', $this->configHomeItemTypes());
+            })
+            // Una tassonomia non può chiamarsi come i due `item_type` fissi dei caroselli nativi:
+            // la chiave del layout collide con quelle di `horizontal_scroll_activities` e
+            // `horizontal_scroll_poi_types` (oc:9080).
+            ->whereNotIn('identifier', ['activities', 'poi_types'])
+            // Una query sola per i termini di tutte le famiglie, con i media: sull'index delle App
+            // il campo si costruisce per ogni riga, e una query per famiglia le moltiplicherebbe.
+            ->with(['children' => fn ($query) => $query->orderBy('sort_order')->orderBy('id'), 'children.media'])
+            ->orderBy('sort_order')
+            ->orderBy('identifier')
+            ->get()
+            ->map(function (TaxonomyTerm $taxonomy) {
+                return [
+                    // La chiave finisce dentro `config_home`: è l'identifier, lo stesso valore che
+                    // esce come `item_type` nel config.json (oc:9080).
+                    'name' => 'horizontal_scroll_'.$taxonomy->identifier,
+                    'title' => __('Horizontal Scroll').' — '.$this->getTaxonomyLabel($taxonomy->getTranslations('name'), $taxonomy->identifier),
+                    'fields' => $this->horizontal_scroll_taxonomy_layout($taxonomy),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * Gli `item_type` dei box `horizontal_scroll` già salvati in `config_home` di questa App.
+     *
+     * @return array<int, string>
+     */
+    protected function configHomeItemTypes(): array
+    {
+        $raw = $this->resource->getRawOriginal('config_home');
+        $home = is_string($raw) ? json_decode($raw, true) : $raw;
+
+        if (! is_array($home) || ! is_array($home['HOME'] ?? null)) {
+            return [];
+        }
+
+        $types = [];
+
+        foreach ($home['HOME'] as $box) {
+            if (is_array($box) && is_string($box['item_type'] ?? null) && $box['item_type'] !== '') {
+                $types[] = $box['item_type'];
+            }
+        }
+
+        return array_values(array_unique($types));
+    }
+
+    /**
+     * Stessa forma dei caroselli di attività e tipi di POI: un titolo e gli elementi, che qui
+     * sono i termini della tassonomia.
+     */
+    public function horizontal_scroll_taxonomy_layout(TaxonomyTerm $taxonomy): array
+    {
+        $fields = $this->config_home_title_layout();
+        $fields[] = $this->horizontalScrollItemsRepeater(
+            HorizontalScrollItemRepeatable::make($this->horizontalScrollTaxonomyTermOptions($taxonomy))
+        );
+        $fields[] = $this->horizontalScrollPreviewField($taxonomy->identifier);
+
+        return $fields;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function horizontalScrollTaxonomyTermOptions(TaxonomyTerm $taxonomy): array
+    {
+        // `children` è già caricata da taxonomyScrollLayouts(): si usa la relazione se c'è, e si
+        // interroga il database solo quando il metodo è chiamato da solo (oc:9080).
+        $terms = $taxonomy->relationLoaded('children')
+            ? $taxonomy->children
+            : TaxonomyTerm::query()
+                ->where('parent_id', $taxonomy->id)
+                ->with('media')
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get();
+
+        return $terms
+            ->mapWithKeys(function (TaxonomyTerm $term) {
+                return [
+                    $term->identifier => $this->taxonomyOptionLabel(
+                        $this->getTaxonomyLabel($term->getTranslations('name'), $term->identifier),
+                        $term->getFirstMedia('default') !== null
+                    ),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * L'etichetta di un elemento nella select del carosello. Una tassonomia senza immagine è
+     * segnalata: chi configura vedrebbe altrimenti un campo `Image URL` vuoto senza sapere se
+     * l'elemento uscirà con un'immagine o senza (oc:9080).
+     */
+    protected function taxonomyOptionLabel(string $label, bool $hasImage): string
+    {
+        return $hasImage ? $label : $label.' — '.__('no image');
+    }
+
+    /**
+     * L'anteprima del carosello sulla detail view: per ogni elemento la miniatura che finirà nel
+     * `config.json`. Gli URL li risolve `HomeTaxonomyImageResolver`, lo stesso servizio che scrive
+     * il file, così l'anteprima non può divergere da ciò che l'app riceve (oc:9080).
+     *
+     * L'`image_url` è scritto a mano e il risultato è reso come HTML: ogni valore passa da `e()`,
+     * come per l'`help()` dei campi, reso con `v-html` (oc:8543).
+     *
+     * @param  array<int, mixed>  $items
+     */
+    public function horizontalScrollPreviewHtml(string $itemType, array $items): string
+    {
+        if ($items === []) {
+            return '<p style="opacity:.6;">'.e(__('No items yet.')).'</p>';
+        }
+
+        // Il Repeater di Nova passa gli elementi come blocchi `{type, fields}`, mentre in
+        // `config_home` sono piatti: l'anteprima deve reggere tutte e due le forme, altrimenti
+        // legge un `res` che non c'è e mostra ogni elemento come «senza immagine» (oc:9080).
+        $items = array_values(array_filter(array_map(
+            fn ($item) => is_array($item)
+                ? (isset($item['fields']) && is_array($item['fields']) ? $item['fields'] : $item)
+                : null,
+            $items
+        )));
+
+        $resolved = (new HomeTaxonomyImageResolver)->resolve([
+            'HOME' => [[
+                'box_type' => 'horizontal_scroll',
+                'item_type' => $itemType,
+                'items' => $items,
+            ]],
+        ]);
+
+        $resolvedItems = $resolved['HOME'][0]['items'] ?? [];
+        $identifiers = array_values(array_filter(array_map(
+            fn ($item) => is_array($item) && is_string($item['res'] ?? null) ? $item['res'] : null,
+            $resolvedItems
+        )));
+
+        $taxonomies = $this->previewTaxonomiesByIdentifier($itemType, $identifiers);
+        $icons = (new IconSvgService)->getSvgMapByName(
+            collect($taxonomies)->map(fn ($taxonomy) => $taxonomy->icon ?? null)->filter()->unique()->values()->all()
+        );
+
+        $cards = [];
+
+        foreach ($resolvedItems as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $res = is_string($item['res'] ?? null) ? $item['res'] : '';
+            if ($res === '') {
+                continue;
+            }
+
+            $taxonomy = $taxonomies[$res] ?? null;
+            $label = $taxonomy !== null
+                ? $this->getTaxonomyLabel($taxonomy->getTranslations('name'), $res)
+                : $res;
+            $url = is_string($item['image_url'] ?? null) ? trim($item['image_url']) : '';
+
+            $figure = $url === ''
+                ? '<div style="height:110px;display:flex;align-items:center;justify-content:center;'
+                    .'border-bottom:1px solid rgba(127,127,127,.25);font-size:12px;opacity:.55;">'
+                    .e(__('no image')).'</div>'
+                : '<img src="'.e($url).'" alt="'.e($label).'" style="display:block;width:100%;height:110px;'
+                    .'object-fit:cover;border-bottom:1px solid rgba(127,127,127,.25);">';
+
+            // Lo SVG viene dal file di icone del progetto, non da un valore scritto a mano: la
+            // chiave è il nome scelto nell'IconSelect, e un nome sconosciuto non produce nulla.
+            $iconName = $taxonomy->icon ?? null;
+            $icon = is_string($iconName) && isset($icons[$iconName])
+                ? '<span style="display:inline-flex;width:16px;height:16px;flex:0 0 16px;opacity:.75;">'
+                    .$icons[$iconName].'</span>'
+                : '';
+
+            $cards[] = '<figure style="margin:0;width:190px;border:1px solid rgba(127,127,127,.25);'
+                .'border-radius:8px;overflow:hidden;background:rgba(127,127,127,.06);">'
+                .$figure
+                .'<figcaption style="display:flex;align-items:center;gap:6px;padding:8px 10px;font-size:13px;'
+                .'line-height:1.3;">'.$icon.'<span>'.e($label).'</span></figcaption>'
+                .'</figure>';
+        }
+
+        if ($cards === []) {
+            return '<p style="opacity:.6;">'.e(__('No items yet.')).'</p>';
+        }
+
+        return '<div style="display:flex;flex-wrap:wrap;gap:12px;">'.implode('', $cards).'</div>';
+    }
+
+    /**
+     * Le tassonomie citate negli elementi, per identifier: servono il nome tradotto e l'icona.
+     *
+     * @param  array<int, string>  $identifiers
+     * @return array<string, TaxonomyActivityModel|TaxonomyTerm>
+     */
+    protected function previewTaxonomiesByIdentifier(string $itemType, array $identifiers): array
+    {
+        if ($identifiers === []) {
+            return [];
+        }
+
+        if ($itemType === 'activities') {
+            return TaxonomyActivityModel::query()
+                ->whereIn('identifier', $identifiers)
+                ->get()
+                ->keyBy('identifier')
+                ->all();
+        }
+
+        return TaxonomyTerm::query()
+            ->whereIn('identifier', $identifiers)
+            ->get()
+            ->keyBy('identifier')
+            ->all();
+    }
+
+    /**
+     * Il campo di sola lettura che mostra l'anteprima sotto gli elementi del carosello.
+     */
+    protected function horizontalScrollPreviewField(string $itemType): Text
+    {
+        // L'attributo è `items_preview`, non `items`: due campi con lo stesso attributo nello
+        // stesso layout si sovrascrivono a vicenda nel fill, e il Repeater perderebbe i suoi
+        // elementi. Il valore vero si legge dal gruppo in `resolveUsing()` (oc:9080).
+        // `resolveUsing()` ri-binda la closure al campo: `$this` lì dentro è il Text, non la
+        // Resource, quindi il riferimento va catturato prima (oc:9080).
+        $appResource = $this;
+
+        return Text::make(__('Preview'), 'items_preview')
+            ->onlyOnDetail()
+            ->asHtml()
+            ->resolveUsing(function ($value, $resource) use ($itemType, $appResource) {
+                // Il gruppo Flexible arriva in tre forme a seconda del punto: oggetto Layout nel
+                // form, array piatto, o array con gli attributi annidati sotto `attributes`
+                // (è la forma serializzata della detail view). Si cerca in tutte e tre (oc:9080).
+                $items = null;
+
+                if (is_array($resource)) {
+                    $items = $resource['items']
+                        ?? (is_array($resource['attributes'] ?? null) ? ($resource['attributes']['items'] ?? null) : null);
+                } elseif (is_object($resource) && method_exists($resource, 'getAttribute')) {
+                    $items = $resource->getAttribute('items');
+                }
+
+                return $appResource->horizontalScrollPreviewHtml($itemType, is_array($items) ? $items : []);
+            });
     }
 
     private function appModel(): ModelsApp
@@ -1234,6 +1528,7 @@ class App extends Resource
         $fields[] = $this->horizontalScrollItemsRepeater(
             HorizontalScrollItemRepeatable::make($this->horizontalScrollActivityOptions())
         );
+        $fields[] = $this->horizontalScrollPreviewField('activities');
 
         return $fields;
     }
@@ -1267,10 +1562,12 @@ class App extends Resource
     /**
      * JSON preset for config_home horizontal scroll layouts: reliable hydration of `items` from the Whitecube layout.
      *
-     * KNOWN BUG, not fixed here: missing `->showOnDetail()` — Nova's Repeater defaults to `onlyOnForms()`,
-     * a custom preset doesn't re-enable it like `->asJson()` would, so "Items" never shows on the Detail page
-     * for this box. Fixed on the sibling Poi/Track box in `horizontalScrollPoiTrackItemsRepeater()` — apply
-     * the same `->showOnDetail()` fix here too if/when this box gets the same treatment.
+     * NON aggiungere `->showOnDetail()` finché questo preset non sa leggere un array: sulla
+     * detail view Nova passa al preset il gruppo Flexible, che è un array, e
+     * `Presets\JSON::get()` fa `$model->{$attribute}` — «Attempt to read property "items" on
+     * array», provato in Nova. Il box Poi/Traccia lo regge perché il suo preset ha un `get()`
+     * proprio (`extractRawItems()`). Il riepilogo sul dettaglio lo dà intanto il campo
+     * `Preview`, che mostra anche le immagini (oc:9080).
      */
     protected function horizontalScrollItemsRepeater(HorizontalScrollItemRepeatable $repeatable): Repeater
     {
@@ -1284,10 +1581,14 @@ class App extends Resource
     protected function horizontalScrollActivityOptions(): array
     {
         return TaxonomyActivityModel::query()
-            ->get(['identifier', 'name'])
+            ->with('media')
+            ->get()
             ->mapWithKeys(function (TaxonomyActivityModel $activity) {
                 return [
-                    $activity->identifier => $this->getTaxonomyLabel($activity->name, $activity->identifier),
+                    $activity->identifier => $this->taxonomyOptionLabel(
+                        $this->getTaxonomyLabel($activity->name, $activity->identifier),
+                        $activity->getFirstMedia('default') !== null
+                    ),
                 ];
             })
             ->sort()

@@ -11,16 +11,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Spatie\Image\Enums\Fit;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\Translatable\HasTranslations;
 use Wm\WmPackage\Jobs\UpdateAppConfigJob;
+use Wm\WmPackage\Services\Models\MediaService;
 
 /**
  * Termine di classificazione del modello unico (oc:8910). Senza parent_id è una tassonomia,
  * con parent_id è un termine di quella tassonomia.
  */
-class TaxonomyTerm extends Model
+class TaxonomyTerm extends Model implements HasMedia
 {
-    use HasFactory, HasTranslations;
+    use HasFactory, HasTranslations, InteractsWithMedia;
 
     /**
      * Formato dell'identifier di una tassonomia: kebab-case (minuscole, cifre, trattini) più i due
@@ -274,6 +279,35 @@ class TaxonomyTerm extends Model
             'termable',
             'taxonomy_termables'
         );
+    }
+
+    /**
+     * Una tassonomia, o un suo termine, ha un'immagine sola: caricarne una nuova sostituisce la
+     * precedente, e il carosello della home non deve scegliere fra più foto (oc:9080).
+     */
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('default')->singleFile();
+    }
+
+    /**
+     * `TaxonomyTerm` non deriva da `GeometryModel`, che registra le thumbnail per tutti i modelli
+     * geometrici: le stesse conversion vanno dichiarate qui, con i nomi di `MediaService` perché
+     * sono quelli che il resolver della home e il listener della conversion cercano (oc:9080).
+     */
+    public function registerMediaConversions(?Media $media = null): void
+    {
+        $mediaService = MediaService::make();
+
+        foreach ($mediaService->getThumbnailSizes() as $size) {
+            $this
+                ->addMediaConversion(
+                    $mediaService->getMediaConversionNameByWidthAndHeight($size['width'], $size['height'])
+                )
+                ->fit(Fit::Crop, $size['width'], $size['height'])
+                ->performOnCollections('default')
+                ->queued();
+        }
     }
 
     public function ecPois(): MorphToMany
