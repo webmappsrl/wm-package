@@ -234,6 +234,11 @@ class App extends Model implements HasMedia
         return $this->hasMany(UgcTrack::class);
     }
 
+    public function reports(): HasMany
+    {
+        return $this->hasMany(Report::class);
+    }
+
     public function ecTracks(): HasMany
     {
         $modelClass = config('wm-package.ec_track_model');
@@ -268,6 +273,32 @@ class App extends Model implements HasMedia
         }
 
         return $forms;
+    }
+
+    /**
+     * Indica se l'App accetta le segnalazioni degli utenti (interruttore in properties).
+     */
+    public function reportsEnabled(): bool
+    {
+        return (bool) ($this->properties['reports_enabled'] ?? false);
+    }
+
+    /**
+     * Il form delle segnalazioni con l'id indicato, o null se manca.
+     */
+    public function reportForm(string $formId): ?array
+    {
+        $forms = json_decode((string) $this->report_form, true);
+        if (! is_array($forms)) {
+            return null;
+        }
+        foreach ($forms as $form) {
+            if (isset($form['id']) && $form['id'] === $formId) {
+                return $form;
+            }
+        }
+
+        return null;
     }
 
     public function trackAcquisitionForm($formId = null)

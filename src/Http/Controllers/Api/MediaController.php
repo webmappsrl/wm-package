@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Wm\WmPackage\Http\Controllers\Controller;
 use Wm\WmPackage\Http\Resources\MediaResource;
 use Wm\WmPackage\Models\Media;
+use Wm\WmPackage\Models\Report;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
 use Wm\WmPackage\TrailRegistry\TrailRegistryClasses;
 
@@ -29,7 +30,7 @@ class MediaController extends Controller
      */
     public function show(Media $media): JsonResponse
     {
-        abort_if($this->belongsToApplication($media), 404);
+        abort_if($this->belongsToApplication($media) || $this->belongsToReport($media), 404);
 
         $geojson = $media->getGeojson();
         $geojson['properties'] = (new MediaResource($media))->toArray(request());
@@ -50,6 +51,24 @@ class MediaController extends Controller
         }
 
         return response()->json(['success' => 'media deleted']);
+    }
+
+    /**
+     * Il proprietario del media e' una segnalazione (oc:9129)? Gli allegati delle
+     * segnalazioni possono contenere dati personali e si aprono solo da Nova:
+     * stessa regola delle istanze di accatastamento, si guarda il modello.
+     */
+    private function belongsToReport(Media $media): bool
+    {
+        $type = (string) $media->model_type;
+
+        if ($type === '') {
+            return false;
+        }
+
+        $class = Relation::getMorphedModel($type) ?? $type;
+
+        return is_a($class, Report::class, true);
     }
 
     /**

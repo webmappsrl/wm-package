@@ -100,6 +100,11 @@ class User extends Authenticatable implements HasMedia, JWTSubject
         return $this->hasMany(UgcPoi::class);
     }
 
+    public function reports(): HasMany
+    {
+        return $this->hasMany(Report::class);
+    }
+
     public function ecPois()
     {
         return $this->hasMany(EcPoi::class);

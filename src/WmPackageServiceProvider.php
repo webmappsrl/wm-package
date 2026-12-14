@@ -50,10 +50,15 @@ use Wm\WmPackage\Http\Controllers\Nova\GeohubWhereSelectionController;
 use Wm\WmPackage\Jobs\Import\ImportEcMediaJob;
 use Wm\WmPackage\Jobs\Import\ImportUgcMediaJob;
 use Wm\WmPackage\Models\App as AppModel;
+use Wm\WmPackage\Models\Report as ReportModel;
+use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Nova\Cards\ApiLinksCard\CardServiceProvider;
 use Wm\WmPackage\Nova\Cards\LayerAnalytics\CardServiceProvider as LayerAnalyticsCardServiceProvider;
 use Wm\WmPackage\Nova\Fields\IconSelect\FieldServiceProvider;
+use Wm\WmPackage\Nova\Report as ReportResource;
+use Wm\WmPackage\Observers\ReportUserObserver;
 use Wm\WmPackage\Policies\AppPolicy;
+use Wm\WmPackage\Policies\ReportPolicy;
 use Wm\WmPackage\Providers\EventServiceProvider;
 use Wm\WmPackage\Providers\ScheduleServiceProvider;
 use Wm\WmPackage\Services\FeaturesService;
@@ -75,6 +80,14 @@ use Wm\WmPackage\TrailRegistry\TrailRegistryClasses;
 
 class WmPackageServiceProvider extends PackageServiceProvider
 {
+    /**
+     * Nome della sezione di menu degli UGC, cosi' come la dichiarano gli shard
+     * (`MenuSection::make('UGC', ...)`): senza `__()`, perche' una traduzione
+     * della chiave la renderebbe diversa da quella dello shard e il package
+     * aggiungerebbe una seconda sezione invece di riempire quella esistente.
+     */
+    private const UGC_MENU_SECTION = 'UGC';
+
     public function register()
     {
         // Error handler
@@ -142,6 +155,7 @@ class WmPackageServiceProvider extends PackageServiceProvider
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang-php');
 
         $this->registerResponseMacros();
+        $this->registerReportUserObserver();
 
         $packageDirPath = $this->package->basePath('/../');
 
@@ -152,6 +166,12 @@ class WmPackageServiceProvider extends PackageServiceProvider
             Nova::style('wm-nova-dropzone', __DIR__.'/../resources/css/nova-dropzone.css');
             Nova::script('wm-nova-overrides', __DIR__.'/../resources/js/nova.js');
             Nova::script('wm-geohub-where-selection', __DIR__.'/../resources/js/geohub-where-selection.js');
+            // Le segnalazioni (oc:9129) stanno nel package base: la Resource si
+            // registra qui, gli shard la trovano gia' nel menu UGC. Uno shard
+            // con la propria App\Nova\Report la registra da se'.
+            if ($this->packageRegistersReportResource()) {
+                Nova::resources([ReportResource::class]);
+            }
             $this->addWmpackageToolsMenuItem();
         });
 
@@ -205,6 +225,9 @@ class WmPackageServiceProvider extends PackageServiceProvider
         //     return $t;
         // });
         Gate::policy(AppModel::class, AppPolicy::class);
+        // Segnalazioni (oc:9129): sola lettura, cancella solo l'Administrator.
+        // La Resource la registra il package, quindi anche la sua policy.
+        Gate::policy(ReportModel::class, ReportPolicy::class);
 
         // Catasto Sentieri (oc:8700): le policy si registrano sempre, anche a
         // dominio spento. Il flag si legge a runtime, e a dominio spento le
@@ -368,11 +391,15 @@ class WmPackageServiceProvider extends PackageServiceProvider
      * La sezione ricostruita riporta anche il `canSee` del consumer e si
      * nasconde se nessuna delle sue voci e' visibile (oc:8700).
      *
+     * Con `$append` le voci del package vanno in coda a quelle del consumer
+     * invece che in testa: lo usano le segnalazioni (oc:9129), che nella
+     * sezione `UGC` stanno dopo POI e tracce dello shard.
+     *
      * @param  array<int, mixed>  $menuItems
      * @param  array<int, MenuItem>  $items
      * @return array<int, mixed>
      */
-    protected function injectMenuSectionItems(array $menuItems, string $sectionName, array $items, string $icon): array
+    protected function injectMenuSectionItems(array $menuItems, string $sectionName, array $items, string $icon, bool $append = false): array
     {
         foreach ($menuItems as $index => $sectionOrGroup) {
             if (! $sectionOrGroup instanceof MenuSection || $sectionOrGroup->name !== $sectionName) {
@@ -393,7 +420,8 @@ class WmPackageServiceProvider extends PackageServiceProvider
             //
             // Anche il `canSee` del consumer va riportato (oc:8700), in AND con
             // la regola «almeno una voce visibile».
-            $merged = array_merge($items, $this->menuSectionItems($sectionOrGroup));
+            $existing = $this->menuSectionItems($sectionOrGroup);
+            $merged = $append ? array_merge($existing, $items) : array_merge($items, $existing);
 
             $rebuilt = MenuSection::make($sectionOrGroup->name, $merged)
                 ->icon($sectionOrGroup->icon ?? $icon)
@@ -590,6 +618,23 @@ class WmPackageServiceProvider extends PackageServiceProvider
                 return $this->make($content, $status, $headers);
             });
         }
+    }
+
+    /**
+     * Registra l'observer che lega le segnalazioni al nuovo utente sul modello utente
+     * configurato dallo shard: gli eventi Eloquent partono col nome della sottoclasse
+     * (forestas: App\Models\User), quindi la sola classe del package non scatterebbe mai.
+     */
+    private function registerReportUserObserver(): void
+    {
+        $model = config('auth.providers.users.model');
+
+        // senza un modello utente valido nello shard resta quello del package
+        if (! is_string($model) || ! is_a($model, User::class, true)) {
+            $model = User::class;
+        }
+
+        $model::observe(ReportUserObserver::class);
     }
 
     public function packageBooted()
@@ -861,6 +906,29 @@ class WmPackageServiceProvider extends PackageServiceProvider
         return $appConfig;
     }
 
+    /**
+     * Voci del package nella sezione `UGC` (oc:9129): le segnalazioni. La
+     * voce si vede solo a chi la policy concede `viewAny` (MenuItem::resource).
+     * Nessuna voce se lo shard ha la propria App\Nova\Report: la mette lui nel
+     * suo menu.
+     *
+     * @return array<int, MenuItem>
+     */
+    protected function reportMenuItems(): array
+    {
+        return $this->packageRegistersReportResource() ? [MenuItem::resource(ReportResource::class)] : [];
+    }
+
+    /**
+     * Il package registra la Resource delle segnalazioni solo se lo shard non
+     * ne ha una propria: due Resource con lo stesso uriKey `reports` si
+     * contenderebbero la rotta di Nova.
+     */
+    protected function packageRegistersReportResource(): bool
+    {
+        return ! class_exists('App\\Nova\\Report');
+    }
+
     protected function addWmpackageToolsMenuItem()
     {
         $createHorizonMenuItem = function () {
@@ -954,6 +1022,12 @@ class WmPackageServiceProvider extends PackageServiceProvider
                     $menuItems = $this->injectMenuSectionItems($menuItems, __('Trail registry'), $this->trailRegistryMenuItems(), 'map');
                 }
 
+                // in coda: nella sezione UGC le segnalazioni stanno dopo POI e tracce
+                $reportItems = $this->reportMenuItems();
+                if ($reportItems !== []) {
+                    $menuItems = $this->injectMenuSectionItems($menuItems, self::UGC_MENU_SECTION, $reportItems, 'document', append: true);
+                }
+
                 return $menuItems;
             });
         } else {
@@ -992,6 +1066,14 @@ class WmPackageServiceProvider extends PackageServiceProvider
                         ->icon('map')
                         ->collapsedByDefault()
                         ->canSee($this->visibleWhenAnyItemIs($catastoItems, null));
+                }
+
+                $ugcItems = $this->reportMenuItems();
+                if ($ugcItems !== []) {
+                    $menuItems[] = MenuSection::make(self::UGC_MENU_SECTION, $ugcItems)
+                        ->icon('document')
+                        ->collapsedByDefault()
+                        ->canSee($this->visibleWhenAnyItemIs($ugcItems, null));
                 }
 
                 return $menuItems;

@@ -2,7 +2,6 @@
 
 namespace Wm\WmPackage\Nova;
 
-
 use Illuminate\Validation\Rules;
 use Laravel\Nova\Fields\FormData;
 use Laravel\Nova\Fields\HasMany;
@@ -149,6 +148,9 @@ abstract class AbstractUserResource extends Resource
             HasMany::make(__('UGC Tracks'), 'ugc_tracks', static::ugcTrackResource())
                 ->onlyOnDetail()
                 ->canSee(fn (NovaRequest $request) => optional($request->user())->hasRole('Administrator')),
+            // Le segnalazioni dell'utente (oc:9129, R9): chi le vede lo decide ReportPolicy.
+            HasMany::make(__('Reports'), 'reports', Report::class)
+                ->onlyOnDetail(),
         ];
     }
 

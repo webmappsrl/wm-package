@@ -50,6 +50,7 @@ use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollPoiTrackRepeaterJsonPr
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollRepeaterJsonPreset;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigHomeResolver;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigOverlaysResolver;
+use Wm\WmPackage\Rules\ReportFormSchema;
 use Wm\WmPackage\Services\DetailTaxonomiesService;
 use Wm\WmPackage\Services\IconSvgService;
 use Wm\WmPackage\Services\Models\App\AppConfigService;
@@ -560,6 +561,10 @@ class App extends Resource
                 ->default(false)
                 ->hideFromIndex()
                 ->help(__('Activate to show the favorite heart on layers and the "My favorites" section')),
+            Boolean::make(__('Reports enabled'), 'properties->reports_enabled')
+                ->default(false)
+                ->hideFromIndex()
+                ->help(__('Activate to let users send reports from the app')),
 
             // --- OPTIONS importate da Geohub (oc:8488), nessuna colonna dedicata prima ---
             // start_url/show_edit_link/skip_route_index_download rimossi (post-review): né
@@ -1334,6 +1339,10 @@ class App extends Resource
                 ->rules('json')
                 ->default($this->getDefaultTrackForm())
                 ->help(__('This JSON structures the acquisition form for UGC Tracks. Knowledge of JSON format required.').view('wm-package::track-forms')->render()),
+            Code::Make(__('Report form'), 'report_form')
+                ->language('json')
+                ->rules('nullable', 'json', new ReportFormSchema)
+                ->help(__('This JSON structures the form for user reports. Allowed field types: text, textarea, email, select, reportable, file, checkbox. Knowledge of JSON format required.')),
         ];
     }
 

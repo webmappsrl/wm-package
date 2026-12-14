@@ -13,12 +13,14 @@ use Wm\WmPackage\Http\Controllers\Api\EditorialContentController;
 use Wm\WmPackage\Http\Controllers\Api\ElasticsearchController;
 use Wm\WmPackage\Http\Controllers\Api\LayerFavoriteController;
 use Wm\WmPackage\Http\Controllers\Api\MediaController;
+use Wm\WmPackage\Http\Controllers\Api\ReportController;
 use Wm\WmPackage\Http\Controllers\Api\ShareStoryImageController;
 use Wm\WmPackage\Http\Controllers\Api\UgcPoiController;
 use Wm\WmPackage\Http\Controllers\Api\UgcTrackController;
 use Wm\WmPackage\Http\Controllers\Api\V1\AppAPIController;
 use Wm\WmPackage\Http\Controllers\Api\WalletController;
 use Wm\WmPackage\Http\Controllers\Api\WebmappAppController;
+use Wm\WmPackage\Http\Middleware\AuthenticateReportClient;
 use Wm\WmPackage\Http\Middleware\EnsureExportToken;
 
 Route::middleware('throttle:100,1')->post('/auth/login', [AppAuthController::class, 'login'])->name('auth.login');
@@ -43,6 +45,11 @@ Route::middleware('auth:api')->post('/wallet/buy', [WalletController::class, 'bu
  * `{image_url, share_url}` — see notes.md for the full contract.
  */
 Route::middleware('auth:api')->post('/share-story-image', [ShareStoryImageController::class, 'store'])->name('share_story_image');
+
+/*
+ * Segnalazioni degli utenti (oc:9129): token del client server dello shard oppure JWT.
+ */
+Route::middleware(['throttle:30,1', AuthenticateReportClient::class])->post('app/{app}/reports', [ReportController::class, 'store'])->name('reports.store');
 
 Route::name('ugc.')->prefix('ugc')->middleware('auth:api')->group(function () {
 
