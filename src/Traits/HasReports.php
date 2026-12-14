@@ -13,13 +13,19 @@ use Wm\WmPackage\Models\Report;
  * le sue segnalazioni restano e perdono solo il riferimento (`reportable_type`
  * e `reportable_id` a null), con un solo UPDATE. Il boot del trait gira per
  * ogni classe che lo usa, sottoclassi dello shard comprese
- * (`App\Models\EcTrack`): l'evento scatta su qualunque istanza.
+ * (`App\Models\EcTrack`): l'evento scatta su qualunque istanza. Senza la
+ * tabella `reports` (migrazione non ancora lanciata) l'evento non fa niente.
  */
 trait HasReports
 {
     public static function bootHasReports(): void
     {
         static::deleted(function (Model $model): void {
+            // shard senza la migrazione delle segnalazioni: non c'è niente da azzerare
+            if (! Report::tableExists()) {
+                return;
+            }
+
             Report::query()
                 ->where('reportable_type', $model->getMorphClass())
                 ->where('reportable_id', $model->getKey())

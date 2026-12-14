@@ -98,7 +98,7 @@ italiano, poi la prima disponibile). Ogni campo ha `name` e `type`. I tipi ammes
 | `text` | stringa | `string`, massimo 255 caratteri |
 | `textarea` | stringa | `string`, massimo 10000 caratteri |
 | `email` | stringa | `email` |
-| `select` | uno dei `value` di `values` | `in` sui `value`; `values` obbligatorio e non vuoto |
+| `select` | uno dei `value` di `values` | `in` sui `value`; `values` obbligatorio: una lista non vuota di oggetti con la chiave `value` scalare (`["frana"]` è rifiutato al salvataggio in Nova) |
 | `reportable` | id di un record del modello indicato da `model` | `integer`, esiste nella tabella del modello (es. `ec_tracks`, `ec_pois`), con `app_id` uguale a quello dell'App se la tabella ha `app_id`; `model` obbligatorio, un alias di `reportable_models` |
 | `file` | uno o più file | vedi «Allegati» |
 | `checkbox` | la spunta: `1`, `true`, `on`, `yes` (spuntato) o `0`, `false`, `off`, `no`, oppure niente (non spuntato) | con `required: true` è `accepted`: senza spunta 422; senza `required` accetta solo i valori elencati. Salvato sempre come booleano |
@@ -173,8 +173,8 @@ Altrimenti 401.
 |---|---|
 | 201 | salvata; corpo `{"id": <id della segnalazione>}` |
 | 401 | né token del client né JWT validi |
-| 404 | App inesistente, App con le segnalazioni spente o `report_form` vuoto, oppure `form_id` non presente nello schema |
-| 422 | `form_id` mancante (anche se l'App ha le segnalazioni spente), o dati e allegati che non rispettano lo schema |
+| 404 | App inesistente o id non numerico (`app/abc/reports`), App con le segnalazioni spente o `report_form` vuoto, oppure `form_id` non presente nello schema |
+| 422 | `form_id` mancante su un'App con le segnalazioni accese (con le segnalazioni spente la risposta è 404 anche senza `form_id`), o dati e allegati che non rispettano lo schema |
 | 429 | più di 30 richieste al minuto |
 
 Il throttle è `throttle:30,1`, per IP e prima dell'autenticazione: tutte le richieste che passano
@@ -284,17 +284,23 @@ opzioni dei due filtri.
   deve decidere cosa fare delle segnalazioni: su forestas il reset notturno le svuota con
   `TRUNCATE TABLE reports RESTART IDENTITY`, dopo aver cancellato i loro allegati (le righe `media`
   sono polimorfiche e il `TRUNCATE` non le toglierebbe).
-- **Al bump del package, cancellare tracce e POI richiede la tabella `reports`**: il trait
-  `HasReports` aggiorna `reports` all'evento `deleted` di `EcTrack` (e delle sue sottoclassi, come
-  `HikingRoute`) e di `EcPoi`. Uno shard che non ha ancora pubblicato e lanciato lo stub
-  `zz_2026_12_11_000001_create_reports_table` va in errore («relation reports does not exist») a
-  ogni cancellazione, e su PostgreSQL l'errore annulla la transazione che la contiene. Il trait
-  non controlla se la tabella esiste: la migrazione è obbligatoria per ogni consumer.
-- **L'observer è registrato sul modello utente configurato**
-  (`config('auth.providers.users.model')`, se è una sottoclasse di `Wm\WmPackage\Models\User`;
-  altrimenti sul modello del package). Gli eventi Eloquent partono col nome della sottoclasse dello
-  shard (forestas: `App\Models\User`): un observer sul solo modello del package non scatterebbe
-  mai.
+- **Senza le due migrazioni le segnalazioni restano spente in silenzio, non si rompe altro**: il
+  trait `HasReports` (evento `deleted` di `EcTrack`, sottoclassi comprese, e `EcPoi`) e
+  `ReportUserObserver` (creazione di un utente) toccano `reports` solo se la tabella esiste
+  (`Report::tableExists()`); la Resource Nova dell'App mostra il campo «Report form» solo se
+  esiste la colonna `apps.report_form` (`Report::formColumnExists()`). Uno shard che aggiorna il
+  package senza pubblicare e lanciare gli stub `zz_2026_12_11_000001_create_reports_table` e
+  `zz_2026_12_11_000002_add_report_form_to_apps_table` può quindi registrare utenti, cancellare
+  tracce e POI e salvare le App. L'esito del controllo è memorizzato per processo: un worker
+  avviato prima della migrazione la vede solo dopo il riavvio (al deploy i worker ripartono).
+  Le migrazioni restano obbligatorie per ogni consumer: la Resource «Reports» nel menu interroga
+  la tabella senza controllo.
+- **L'observer è registrato sia su `Wm\WmPackage\Models\User` sia sul modello di
+  `config('auth.providers.users.model')`**, se è una sottoclasse diversa: un evento Eloquent porta
+  il nome della classe istanziata, e il signup dell'App (`POST api/auth/signup`), `AuthController` e
+  l'import da GeoHub creano il modello del package, mentre Nova crea quello dello shard (forestas:
+  `App\Models\User`). Se le due classi coincidono, anche tramite `class_alias`, la registrazione è
+  una sola; l'observer è comunque idempotente, perché lega solo le segnalazioni ancora senza utente.
 - **Una Resource `App\Nova\Report` nello shard avrebbe lo stesso uriKey `reports`** di quella del
   package: se lo shard ha una `App\Nova\Report`, il package non registra la propria né la voce di
   menu (`packageRegistersReportResource()`), e tocca allo shard registrarla e metterla nel menu.

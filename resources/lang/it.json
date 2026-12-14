@@ -777,7 +777,7 @@
     "Every report form field needs a name and a type.": "Ogni campo del form di segnalazione richiede un name e un type.",
     "The field :name has a type that is not allowed. Allowed types: :types.": "Il campo :name ha un tipo non ammesso. Tipi ammessi: :types.",
     "The field type email and the field name email must go together (field :name).": "Il tipo email e il nome email devono andare insieme (campo :name).",
-    "The select field :name needs a list of values.": "Il campo select :name richiede una lista di values.",
+    "The select field :name needs a non-empty list of values, each an object with a value key.": "Il campo select :name richiede una lista non vuota di values, ognuno un oggetto con la chiave value.",
     "The content of the file :attribute does not match an allowed type.": "Il contenuto del file :attribute non corrisponde a un tipo ammesso.",
     "Invalid report credentials.": "Credenziali della segnalazione non valide.",
     "Reports": "Segnalazioni",

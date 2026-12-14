@@ -29,6 +29,7 @@ use Wm\WmPackage\Jobs\Track\UpdateEcTrackAwsJob;
 use Wm\WmPackage\Models\App as ModelsApp;
 use Wm\WmPackage\Models\FeatureCollection as FeatureCollectionModel;
 use Wm\WmPackage\Models\Layer;
+use Wm\WmPackage\Models\Report as ReportModel;
 use Wm\WmPackage\Models\TaxonomyActivity as TaxonomyActivityModel;
 use Wm\WmPackage\Models\TaxonomyPoiType as TaxonomyPoiTypeModel;
 use Wm\WmPackage\Models\TaxonomyTerm;
@@ -1328,7 +1329,7 @@ class App extends Resource
 
     protected function acquisition_form_tab(): array
     {
-        return [
+        $fields = [
             Code::Make(__('POI acquisition forms'), 'poi_acquisition_form')
                 ->language('json')
                 ->rules('json')
@@ -1339,11 +1340,18 @@ class App extends Resource
                 ->rules('json')
                 ->default($this->getDefaultTrackForm())
                 ->help(__('This JSON structures the acquisition form for UGC Tracks. Knowledge of JSON format required.').view('wm-package::track-forms')->render()),
-            Code::Make(__('Report form'), 'report_form')
+        ];
+
+        // senza la colonna `apps.report_form` (migrazione non ancora lanciata) il campo
+        // scriverebbe una colonna inesistente e ogni salvataggio dell'App andrebbe in errore
+        if (ReportModel::formColumnExists()) {
+            $fields[] = Code::Make(__('Report form'), 'report_form')
                 ->language('json')
                 ->rules('nullable', 'json', new ReportFormSchema)
-                ->help(__('This JSON structures the form for user reports. Allowed field types: text, textarea, email, select, reportable, file, checkbox. Knowledge of JSON format required.')),
-        ];
+                ->help(__('This JSON structures the form for user reports. Allowed field types: text, textarea, email, select, reportable, file, checkbox. Knowledge of JSON format required.'));
+        }
+
+        return $fields;
     }
 
     protected function filters_tab(): array

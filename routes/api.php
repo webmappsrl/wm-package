@@ -49,7 +49,7 @@ Route::middleware('auth:api')->post('/share-story-image', [ShareStoryImageContro
 /*
  * Segnalazioni degli utenti (oc:9129): token del client server dello shard oppure JWT.
  */
-Route::middleware(['throttle:30,1', AuthenticateReportClient::class])->post('app/{app}/reports', [ReportController::class, 'store'])->name('reports.store');
+Route::middleware(['throttle:30,1', AuthenticateReportClient::class])->post('app/{app}/reports', [ReportController::class, 'store'])->whereNumber('app')->name('reports.store');
 
 Route::name('ugc.')->prefix('ugc')->middleware('auth:api')->group(function () {
 

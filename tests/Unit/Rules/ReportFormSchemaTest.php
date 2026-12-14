@@ -51,6 +51,34 @@ it('rejects a select without values', function () {
     expect(reportFormFails(reportSchemaFixture([['name' => 'kind', 'type' => 'select']])))->toBeTrue();
 });
 
+it('rejects select values that are not a non-empty list of objects with a scalar value key', function (mixed $values) {
+    expect(reportFormFails(reportSchemaFixture([['name' => 'kind', 'type' => 'select', 'values' => $values]])))->toBeTrue();
+})->with([
+    'plain strings' => [['frana', 'albero']],
+    'empty list' => [[]],
+    'object without value' => [[['label' => ['it' => 'Frana']]]],
+    'array value' => [[['value' => ['frana'], 'label' => ['it' => 'Frana']]]],
+    'null value' => [[['value' => null]]],
+    'map instead of list' => [['a' => ['value' => 'frana']]],
+    'string instead of list' => ['frana'],
+]);
+
+it('explains the expected select values in the error, in every language', function (string $locale, string $fragment) {
+    app()->setLocale($locale);
+    $validator = Validator::make(
+        ['report_form' => json_encode(reportSchemaFixture([['name' => 'kind', 'type' => 'select', 'values' => ['frana']]]))],
+        ['report_form' => [new ReportFormSchema]],
+    );
+
+    expect($validator->errors()->first('report_form'))->toContain($fragment)->toContain('kind');
+})->with([
+    ['en', 'each an object with a value key'],
+    ['it', 'ognuno un oggetto con la chiave value'],
+    ['fr', 'chacune un objet avec la clé value'],
+    ['de', 'jeder ein Objekt mit dem Schlüssel value'],
+    ['es', 'cada uno un objeto con la clave value'],
+]);
+
 it('rejects a form without id or fields and invalid json', function () {
     expect(reportFormFails([['label' => ['it' => 'x'], 'fields' => []]]))->toBeTrue();
     expect(reportFormFails([['id' => 'report']]))->toBeTrue();

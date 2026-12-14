@@ -51,7 +51,6 @@ use Wm\WmPackage\Jobs\Import\ImportEcMediaJob;
 use Wm\WmPackage\Jobs\Import\ImportUgcMediaJob;
 use Wm\WmPackage\Models\App as AppModel;
 use Wm\WmPackage\Models\Report as ReportModel;
-use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Nova\Cards\ApiLinksCard\CardServiceProvider;
 use Wm\WmPackage\Nova\Cards\LayerAnalytics\CardServiceProvider as LayerAnalyticsCardServiceProvider;
 use Wm\WmPackage\Nova\Fields\IconSelect\FieldServiceProvider;
@@ -621,20 +620,14 @@ class WmPackageServiceProvider extends PackageServiceProvider
     }
 
     /**
-     * Registra l'observer che lega le segnalazioni al nuovo utente sul modello utente
-     * configurato dallo shard: gli eventi Eloquent partono col nome della sottoclasse
-     * (forestas: App\Models\User), quindi la sola classe del package non scatterebbe mai.
+     * Registra l'observer che lega le segnalazioni al nuovo utente sia sul modello del
+     * package sia su quello configurato dallo shard: gli eventi Eloquent partono col nome
+     * della classe istanziata, e il signup dell'App crea il modello del package mentre Nova
+     * crea la sottoclasse dello shard (forestas: App\Models\User).
      */
     private function registerReportUserObserver(): void
     {
-        $model = config('auth.providers.users.model');
-
-        // senza un modello utente valido nello shard resta quello del package
-        if (! is_string($model) || ! is_a($model, User::class, true)) {
-            $model = User::class;
-        }
-
-        $model::observe(ReportUserObserver::class);
+        ReportUserObserver::observeUserModels();
     }
 
     public function packageBooted()

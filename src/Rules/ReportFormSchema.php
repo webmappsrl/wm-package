@@ -101,8 +101,8 @@ class ReportFormSchema implements ValidationRule
                     return;
                 }
 
-                if ($type === 'select' && (empty($field['values']) || ! is_array($field['values']))) {
-                    $fail(__('The select field :name needs a list of values.', ['name' => $name]));
+                if ($type === 'select' && ! self::selectValuesAreValid($field['values'] ?? null)) {
+                    $fail(__('The select field :name needs a non-empty list of values, each an object with a value key.', ['name' => $name]));
 
                     return;
                 }
@@ -126,6 +126,27 @@ class ReportFormSchema implements ValidationRule
                 }
             }
         }
+    }
+
+    /**
+     * Le voci di una `select`: una lista non vuota di oggetti con la chiave `value`
+     * scalare, come `[{"value": "frana", "label": {...}}]`. La validazione dell'invio
+     * legge solo `values[*].value`: con stringhe semplici (`["frana"]`) la lista dei
+     * valori ammessi sarebbe vuota e ogni invio con quel campo risponderebbe 422.
+     */
+    private static function selectValuesAreValid(mixed $values): bool
+    {
+        if (! is_array($values) || $values === [] || ! array_is_list($values)) {
+            return false;
+        }
+
+        foreach ($values as $item) {
+            if (! is_array($item) || ! array_key_exists('value', $item) || ! is_scalar($item['value'])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

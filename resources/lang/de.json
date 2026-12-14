@@ -181,7 +181,7 @@
     "Every report form field needs a name and a type.": "Jedes Feld des Meldeformulars benötigt einen Namen und einen Typ.",
     "The field :name has a type that is not allowed. Allowed types: :types.": "Das Feld :name hat einen nicht erlaubten Typ. Erlaubte Typen: :types.",
     "The field type email and the field name email must go together (field :name).": "Der Feldtyp email und der Feldname email müssen zusammengehören (Feld :name).",
-    "The select field :name needs a list of values.": "Das Select-Feld :name benötigt eine Liste von Werten.",
+    "The select field :name needs a non-empty list of values, each an object with a value key.": "Das Select-Feld :name benötigt eine nicht leere Liste von Werten, jeder ein Objekt mit dem Schlüssel value.",
     "The content of the file :attribute does not match an allowed type.": "Der Inhalt der Datei :attribute entspricht keinem erlaubten Typ.",
     "Invalid report credentials.": "Ungültige Zugangsdaten für die Meldung.",
     "Reports": "Meldungen",

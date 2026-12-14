@@ -5,6 +5,7 @@ namespace Wm\WmPackage\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Schema;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Wm\WmPackage\Traits\HasPackageFactory;
@@ -32,6 +33,46 @@ class Report extends Model implements HasMedia
         'form_schema' => 'array',
         'data' => 'array',
     ];
+
+    /** Esito memorizzato di `tableExists()`: una sola query per processo. */
+    private static ?bool $tableExists = null;
+
+    /** Esito memorizzato di `formColumnExists()`: una sola query per processo. */
+    private static ?bool $formColumnExists = null;
+
+    /**
+     * Se la tabella `reports` esiste. Uno shard che aggiorna il package senza lanciare lo stub
+     * `zz_2026_12_11_000001_create_reports_table` non ce l'ha: chi tocca `reports` fuori dalle
+     * segnalazioni (observer degli utenti, cancellazione di tracce e POI) lo controlla prima e
+     * non fa niente, invece di andare in errore.
+     *
+     * L'esito resta per tutto il processo: un worker avviato prima della migrazione la vede
+     * solo dopo il riavvio, come succede al deploy.
+     */
+    public static function tableExists(): bool
+    {
+        return self::$tableExists ??= Schema::hasTable('reports');
+    }
+
+    /**
+     * Se la colonna `apps.report_form` esiste (stub `zz_2026_12_11_000002_add_report_form_to_apps_table`):
+     * senza, la Resource Nova dell'App non mostra il campo, che al salvataggio scriverebbe una
+     * colonna inesistente. Memorizzato per processo come `tableExists()`.
+     */
+    public static function formColumnExists(): bool
+    {
+        return self::$formColumnExists ??= Schema::hasColumn('apps', 'report_form');
+    }
+
+    /**
+     * Dimentica gli esiti memorizzati di `tableExists()` e `formColumnExists()`: serve ai test
+     * che tolgono o rimettono la tabella.
+     */
+    public static function flushSchemaCache(): void
+    {
+        self::$tableExists = null;
+        self::$formColumnExists = null;
+    }
 
     public function app(): BelongsTo
     {

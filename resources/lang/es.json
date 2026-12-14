@@ -181,7 +181,7 @@
     "Every report form field needs a name and a type.": "Cada campo del formulario de notificación necesita un nombre y un tipo.",
     "The field :name has a type that is not allowed. Allowed types: :types.": "El campo :name tiene un tipo no permitido. Tipos permitidos: :types.",
     "The field type email and the field name email must go together (field :name).": "El tipo email y el nombre email deben ir juntos (campo :name).",
-    "The select field :name needs a list of values.": "El campo select :name necesita una lista de valores.",
+    "The select field :name needs a non-empty list of values, each an object with a value key.": "El campo select :name necesita una lista no vacía de valores, cada uno un objeto con la clave value.",
     "The content of the file :attribute does not match an allowed type.": "El contenido del archivo :attribute no corresponde a un tipo permitido.",
     "Invalid report credentials.": "Credenciales de la notificación no válidas.",
     "Reports": "Notificaciones",

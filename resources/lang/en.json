@@ -752,7 +752,7 @@
     "Every report form field needs a name and a type.": "Every report form field needs a name and a type.",
     "The field :name has a type that is not allowed. Allowed types: :types.": "The field :name has a type that is not allowed. Allowed types: :types.",
     "The field type email and the field name email must go together (field :name).": "The field type email and the field name email must go together (field :name).",
-    "The select field :name needs a list of values.": "The select field :name needs a list of values.",
+    "The select field :name needs a non-empty list of values, each an object with a value key.": "The select field :name needs a non-empty list of values, each an object with a value key.",
     "The content of the file :attribute does not match an allowed type.": "The content of the file :attribute does not match an allowed type.",
     "Invalid report credentials.": "Invalid report credentials.",
     "Reports": "Reports",

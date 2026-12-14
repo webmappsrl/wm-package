@@ -280,7 +280,9 @@ class App extends Model implements HasMedia
      */
     public function reportsEnabled(): bool
     {
-        return (bool) ($this->properties['reports_enabled'] ?? false);
+        // solo il booleano `true`, come `ReportPolicy` (`properties->reports_enabled = true`):
+        // con `"1"` o `1` l'API accetterebbe segnalazioni che Nova non mostra
+        return ($this->properties['reports_enabled'] ?? false) === true;
     }
 
     /**

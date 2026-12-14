@@ -112,6 +112,27 @@ it('returns 404 when reports are disabled on the app', function () {
         ->assertNotFound();
 });
 
+it('returns 404 without form id when reports are disabled on the app', function () {
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl(storeReportApp(false)), [])
+        ->assertNotFound();
+});
+
+it('treats as disabled a reports_enabled that is not the boolean true', function (mixed $value) {
+    $app = App::factory()->createQuietly([
+        'properties' => ['reports_enabled' => $value],
+        'report_form' => json_encode(storeReportSchema()),
+    ]);
+
+    expect($app->fresh()->reportsEnabled())->toBeFalse();
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), ['form_id' => 'report'])
+        ->assertNotFound();
+})->with(['string one' => ['1'], 'integer one' => [1], 'string true' => ['true']]);
+
+it('returns 404 for an app id that is not a number', function () {
+    $this->withToken(STORE_REPORT_TOKEN)->postJson('/api/app/abc/reports', ['form_id' => 'report'])
+        ->assertNotFound();
+});
+
 it('returns 404 when the app has no schema', function () {
     $app = App::factory()->createQuietly(['properties' => ['reports_enabled' => true], 'report_form' => null]);
 

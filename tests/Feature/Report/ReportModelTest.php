@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Models\EcTrack;
 use Wm\WmPackage\Models\Report;
 use Wm\WmPackage\Models\User;
+use Wm\WmPackage\Nova\App as NovaApp;
 
 /**
  * Una sottoclasse della traccia, come `App\Models\EcTrack` di uno shard: il boot di
@@ -16,6 +19,10 @@ class ReportModelTestTrack extends EcTrack
 {
     protected $table = 'ec_tracks';
 }
+
+afterEach(function () {
+    Report::flushSchemaCache();
+});
 
 it('stores data and form schema as arrays', function () {
     $report = Report::factory()->create([
@@ -83,4 +90,30 @@ it('adds the report_form column to apps', function () {
     $app = App::factory()->createQuietly(['report_form' => '{"id":"x"}']);
 
     expect($app->fresh()->report_form)->toBe('{"id":"x"}');
+});
+
+it('deletes tracks and pois without error when the reports table is missing', function () {
+    $track = EcTrack::factory()->createQuietly(['osmid' => null]);
+    $poi = EcPoi::factory()->createQuietly();
+    Schema::drop('reports');
+    Report::flushSchemaCache();
+
+    $track->delete();
+    $poi->delete();
+
+    expect(EcTrack::query()->whereKey($track->id)->exists())->toBeFalse()
+        ->and(EcPoi::query()->whereKey($poi->id)->exists())->toBeFalse();
+});
+
+it('shows the report form field on the app only when the column exists', function () {
+    $attributes = fn (): array => collect($this->callPrivateMethod(new NovaApp(new App), 'acquisition_form_tab'))
+        ->pluck('attribute')->all();
+
+    expect($attributes())->toContain('report_form');
+
+    Schema::table('apps', fn (Blueprint $table) => $table->dropColumn('report_form'));
+    Report::flushSchemaCache();
+
+    expect($attributes())->not->toContain('report_form')
+        ->toContain('poi_acquisition_form');
 });
