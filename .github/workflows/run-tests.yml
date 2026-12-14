@@ -34,10 +34,6 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          # Fissata: dalla 2.11.4 Composer rifiuta di installare i pacchetti
-          # colpiti da un advisory, e predis/predis ^2.3 lo e' su tutte le
-          # sue versioni. Si toglie quando predis sale a una versione pulita.
-          tools: composer:2.11.3
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo
           coverage: none
 
