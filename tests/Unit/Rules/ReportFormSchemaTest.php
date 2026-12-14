@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Validator;
 use Wm\WmPackage\Models\EcTrack;
+use Wm\WmPackage\Models\TaxonomyActivity;
+use Wm\WmPackage\Models\TaxonomyPoiType;
+use Wm\WmPackage\Models\TaxonomyTerm;
 use Wm\WmPackage\Rules\ReportFormSchema;
 
 function reportFormFails(array|string $schema): bool
@@ -206,3 +209,116 @@ it('rejects a checkbox url with a scheme other than http or https', function () 
         expect(reportFormFails(reportSchemaFixture([['name' => 'privacy', 'type' => 'checkbox', 'url' => $url]])))->toBeTrue();
     }
 });
+
+/**
+ * Una famiglia di taxonomy_terms con i suoi termini, identifier univoci per il test.
+ *
+ * @param  list<string>  $terms  suffissi degli identifier dei termini
+ * @return array{0: TaxonomyTerm, 1: array<string, TaxonomyTerm>}
+ */
+function reportFilterFamily(string $identifier, array $terms): array
+{
+    $family = TaxonomyTerm::create(['identifier' => $identifier, 'name' => ['it' => $identifier]]);
+    $children = [];
+
+    foreach ($terms as $term) {
+        $children[$term] = TaxonomyTerm::create(['identifier' => $identifier.'-'.$term, 'parent_id' => $family->id, 'name' => ['it' => $term]]);
+    }
+
+    return [$family, $children];
+}
+
+function reportFilterField(mixed $filter, string $type = 'reportable', string $model = 'ec_track'): array
+{
+    $field = ['name' => 'track', 'type' => $type, 'filter' => $filter];
+
+    return $type === 'reportable' ? [...$field, 'model' => $model] : $field;
+}
+
+it('accepts a filter on a taxonomy family with its terms', function () {
+    reportFilterFamily('route-type', ['trail', 'itinerary']);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']])])))->toBeFalse();
+});
+
+it('accepts a filter on the legacy activities with their identifiers', function () {
+    $hiking = TaxonomyActivity::create(['name' => ['it' => 'Hiking']]);
+    $trekking = TaxonomyActivity::create(['name' => ['it' => 'Trekking']]);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'activities', 'terms' => [$hiking->identifier, $trekking->identifier]])])))->toBeFalse();
+});
+
+it('rejects a filter on a field that is not reportable', function () {
+    reportFilterFamily('route-type', ['trail']);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']], 'text')])))->toBeTrue();
+});
+
+it('rejects a filter that is not an object with only taxonomy and a non-empty list of terms', function (mixed $filter) {
+    reportFilterFamily('route-type', ['trail']);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField($filter)])))->toBeTrue();
+})->with([
+    'empty terms' => [['taxonomy' => 'route-type', 'terms' => []]],
+    'terms not a list' => [['taxonomy' => 'route-type', 'terms' => 'route-type-trail']],
+    'term not a string' => [['taxonomy' => 'route-type', 'terms' => [1]]],
+    'missing taxonomy' => [['terms' => ['route-type-trail']]],
+    'extra key' => [['taxonomy' => 'route-type', 'terms' => ['route-type-trail'], 'legacy' => 'activities']],
+    'legacy instead of taxonomy' => [['legacy' => 'activities', 'terms' => ['hiking']]],
+    'string' => ['route-type'],
+    'list' => [['route-type', ['route-type-trail']]],
+]);
+
+it('rejects a filter on a taxonomy that does not exist', function () {
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'missing-'.uniqid(), 'terms' => ['x']])])))->toBeTrue();
+});
+
+it('rejects a term of another family', function () {
+    reportFilterFamily('route-type', ['trail']);
+    reportFilterFamily('hiking-difficulty', ['e']);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'route-type', 'terms' => ['hiking-difficulty-e']])])))->toBeTrue();
+});
+
+it('rejects a term that is not a legacy activity', function () {
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'activities', 'terms' => ['missing-'.uniqid()]])])))->toBeTrue();
+});
+
+it('rejects the family itself among the terms', function () {
+    reportFilterFamily('route-type', ['trail']);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'route-type', 'terms' => ['route-type']])])))->toBeTrue();
+});
+
+it('rejects a taxonomy that is both a legacy key and a family', function () {
+    // il termine `hiking` esiste in entrambe le parti: solo il controllo dell'ambiguità rifiuta
+    $activity = TaxonomyActivity::create(['name' => ['it' => 'Hiking']]);
+    [$family] = reportFilterFamily('activities', []);
+    TaxonomyTerm::create(['identifier' => $activity->identifier, 'parent_id' => $family->id, 'name' => ['it' => 'Hiking']]);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'activities', 'terms' => [$activity->identifier]])])))->toBeTrue();
+});
+
+it('rejects a legacy taxonomy that does not apply to the model of the field', function () {
+    $type = TaxonomyPoiType::create(['name' => ['it' => 'Fonte']]);
+
+    expect(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'poi_types', 'terms' => [$type->identifier]])])))->toBeTrue()
+        ->and(reportFormFails(reportSchemaFixture([reportFilterField(['taxonomy' => 'poi_types', 'terms' => [$type->identifier]], model: 'ec_poi')])))->toBeFalse();
+});
+
+it('explains a term outside the taxonomy in the error, in every language', function (string $locale, string $fragment) {
+    reportFilterFamily('route-type', ['trail']);
+    app()->setLocale($locale);
+    $validator = Validator::make(
+        ['report_form' => json_encode(reportSchemaFixture([reportFilterField(['taxonomy' => 'route-type', 'terms' => ['wrong-term']])]))],
+        ['report_form' => [new ReportFormSchema]],
+    );
+
+    expect($validator->errors()->first('report_form'))->toContain($fragment)->toContain('wrong-term');
+})->with([
+    ['en', 'do not belong to the taxonomy'],
+    ['it', 'non appartengono alla tassonomia'],
+    ['fr', "n'appartiennent pas à la taxonomie"],
+    ['de', 'nicht zur Taxonomie'],
+    ['es', 'no pertenecen a la taxonomía'],
+]);

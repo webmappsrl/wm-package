@@ -20,6 +20,7 @@ use Wm\WmPackage\Models\Report as ReportModel;
 use Wm\WmPackage\Models\User as UserModel;
 use Wm\WmPackage\Nova\Filters\ReportAppFilter;
 use Wm\WmPackage\Nova\Filters\ReportEcTrackFilter;
+use Wm\WmPackage\Nova\Filters\ReportFormFilter;
 use Wm\WmPackage\Policies\ReportPolicy;
 
 /**
@@ -100,6 +101,12 @@ class Report extends Resource
         return array_values(array_filter([
             ID::make()->sortable(),
             BelongsTo::make(__('App'), 'app', static::shardResource('App', App::class)),
+            // Nell'index solo con almeno due form distinti fra le segnalazioni visibili: con uno
+            // solo la colonna ripeterebbe lo stesso valore. Nella detail view resta sempre: costa
+            // niente, e dice da quale form arriva la segnalazione anche quando oggi ce n'è uno solo.
+            Text::make(__('Form'), 'form_id', fn ($value, $report) => static::formLabel($report))
+                ->showOnIndex(fn () => ReportFormFilter::isUseful($request))
+                ->showOnDetail(),
             // in sola lettura e non MorphTo: il tipo salvato (`App\Models\EcTrack`) si risolve con
             // la morphMap nel modello del package, che su uno shard non ha una Resource registrata
             Text::make(__('Reported content'), 'reportable', fn ($value, $report) => static::renderReportable($report))
@@ -118,10 +125,21 @@ class Report extends Resource
 
     public function filters(NovaRequest $request): array
     {
-        return [
+        return array_values(array_filter([
             new ReportAppFilter,
             new ReportEcTrackFilter,
-        ];
+            // come la colonna: con un solo form il filtro non distingue niente
+            ReportFormFilter::isUseful($request) ? new ReportFormFilter : null,
+        ]));
+    }
+
+    /**
+     * Il nome del form da cui arriva la segnalazione: la `label` tradotta dell'istantanea
+     * `form_schema`, o il `form_id` se la label manca.
+     */
+    public static function formLabel(ReportModel $report): string
+    {
+        return static::localized(data_get($report->form_schema, 'label')) ?? (string) $report->form_id;
     }
 
     /**

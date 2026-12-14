@@ -205,5 +205,13 @@
     "The reportable field :name needs a model among: :models.": "El campo reportable :name requiere un model entre: :models.",
     "Reported content": "Contenido notificado",
     "The key url is allowed only on checkbox fields and must be a valid URL or an object of valid URLs by language (field :name).": "La clave url solo se permite en campos checkbox y debe ser una URL válida o un objeto de URL válidas por idioma (campo :name).",
-    "The :attribute field must be checked or unchecked.": "El campo :attribute debe estar marcado o desmarcado."
+    "The :attribute field must be checked or unchecked.": "El campo :attribute debe estar marcado o desmarcado.",
+    "The key filter is only allowed on reportable fields (field :name).": "La clave filter solo se permite en campos reportable (campo :name).",
+    "The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).": "El filter del campo reportable :name debe ser un objeto con solo taxonomy (una cadena) y terms (una lista no vacía de cadenas).",
+    "The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.": "La taxonomía :taxonomy del filter del campo :name es ambigua: es a la vez una taxonomía histórica y una familia de taxonomías.",
+    "The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.": "La taxonomía :taxonomy del filter del campo :name no se aplica al model del campo.",
+    "The filter taxonomy :taxonomy of the field :name does not exist.": "La taxonomía :taxonomy del filter del campo :name no existe.",
+    "The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.": "El filter del campo :name tiene términos que no pertenecen a la taxonomía :taxonomy: :terms.",
+    "The selected :attribute does not have any of the terms the form requires.": "El contenido elegido en :attribute no tiene ninguno de los términos que requiere el formulario.",
+    "Form": "Formulario"
 }

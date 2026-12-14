@@ -17,7 +17,7 @@ Stanno nel package base, non in un dominio opzionale: l'interruttore è per App.
 | Modello | `Wm\WmPackage\Models\Report` (media library, collection `default`) |
 | Resource Nova | `Wm\WmPackage\Nova\Report` (uriKey `reports`) |
 | Rotta | `POST api/app/{app}/reports`, nome `reports.store` |
-| Codice | `ReportController`, `StoreReportRequest`, `Services/Report/ReportService`, `Services/Report/ReportFormRules`, `Rules/ReportFormSchema`, `ReportUserObserver`, `ReportPolicy`, `ReportAppFilter`, `ReportEcTrackFilter` |
+| Codice | `ReportController`, `StoreReportRequest`, `Services/Report/ReportService`, `Services/Report/ReportFormRules`, `Services/Report/ReportableFilter`, `Rules/ReportFormSchema`, `ReportUserObserver`, `ReportPolicy`, `ReportAppFilter`, `ReportEcTrackFilter`, `ReportFormFilter` |
 | Relazioni | `reports()` su `App` e `User`; `reports()` polimorfica (trait `HasReports`) su `EcTrack` e `EcPoi`; `reportable()` (MorphTo) su `Report` |
 
 `form_schema` è una copia del solo form usato per validare quella segnalazione: se lo schema
@@ -99,7 +99,7 @@ italiano, poi la prima disponibile). Ogni campo ha `name` e `type`. I tipi ammes
 | `textarea` | stringa | `string`, massimo 10000 caratteri |
 | `email` | stringa | `email` |
 | `select` | uno dei `value` di `values` | `in` sui `value`; `values` obbligatorio: una lista non vuota di oggetti con la chiave `value` scalare (`["frana"]` è rifiutato al salvataggio in Nova) |
-| `reportable` | id di un record del modello indicato da `model` | `integer`, esiste nella tabella del modello (es. `ec_tracks`, `ec_pois`), con `app_id` uguale a quello dell'App se la tabella ha `app_id`; `model` obbligatorio, un alias di `reportable_models` |
+| `reportable` | id di un record del modello indicato da `model` | `integer`, esiste nella tabella del modello (es. `ec_tracks`, `ec_pois`), con `app_id` uguale a quello dell'App se la tabella ha `app_id`; `model` obbligatorio, un alias di `reportable_models`; con `filter`, il record deve avere uno dei termini (vedi «Il filtro di un campo `reportable`») |
 | `file` | uno o più file | vedi «Allegati» |
 | `checkbox` | la spunta: `1`, `true`, `on`, `yes` (spuntato) o `0`, `false`, `off`, `no`, oppure niente (non spuntato) | con `required: true` è `accepted`: senza spunta 422; senza `required` accetta solo i valori elencati. Salvato sempre come booleano |
 
@@ -127,6 +127,55 @@ così se l'utente ha spuntato o no, ed è la prova del consenso dato. In Nova il
 un solo contenuto (form diversi possono riferire modelli diversi). La chiave `model` è obbligatoria
 e deve essere un alias di `reportable_models`; è ammessa solo sui campi `reportable`. Il valore
 inviato è l'id; vuoto o assente, la segnalazione ha `reportable_type` e `reportable_id` null.
+
+### Il filtro di un campo `reportable`
+
+La chiave facoltativa `filter`, ammessa solo sui campi `reportable`, limita i contenuti sceglibili
+a quelli che hanno certi termini di una tassonomia:
+
+```json
+{"name": "track", "type": "reportable", "model": "ec_track",
+ "filter": {"taxonomy": "route-type", "terms": ["route-type-trail"]}}
+{"name": "track", "type": "reportable", "model": "ec_track",
+ "filter": {"taxonomy": "activities", "terms": ["hiking", "trekking"]}}
+```
+
+`filter` è un oggetto con **solo** `taxonomy` (stringa) e `terms` (lista non vuota di stringhe,
+gli `identifier` dei termini). `taxonomy` si risolve così (`Services/Report/ReportableFilter`):
+
+1. se è una `key` di `config('wm-package.legacy_taxonomies')` (oggi `activities` e `poi_types`), è
+   la tassonomia storica: i termini sono le righe del suo `model` (`taxonomy_activities`,
+   `taxonomy_poi_types`) e la relazione è quella dichiarata nella sua `relation`
+   (`taxonomyActivities()`, `taxonomyPoiTypes()`). Se la voce ha `models`, il modello del campo
+   deve esserci, come per i campi Nova: `poi_types` vale solo per `ec_poi`;
+2. altrimenti è una famiglia di `taxonomy_terms` (riga radice, `parent_id` null, con
+   quell'`identifier`): la relazione è `taxonomyTerms()` e i `terms` devono essere figli diretti
+   della famiglia (la gerarchia è a due livelli). Un termine di un'altra famiglia, o la famiglia
+   stessa, è rifiutato.
+
+Il Report form non si salva se `taxonomy` non si risolve, se è insieme una chiave storica e una
+famiglia (ambiguo), se il modello del campo non ha la relazione, o se un termine non appartiene
+alla tassonomia: il messaggio, nelle cinque lingue, nomina il campo e i termini sbagliati.
+Lo schema verifica solo che la famiglia esista: non controlla che sia accesa sull'App né che il suo
+ambito `models` sul pivot con l'App comprenda il modello del campo. Una famiglia spenta, o accesa
+solo per i POI su un campo `ec_track`, passa il salvataggio e poi fa rifiutare ogni invio, perché
+nessun contenuto ha quei termini.
+
+All'invio il contenuto scelto deve avere **almeno uno** dei `terms` (OR), altrimenti 422 sul campo
+(`data.<name>`). Senza `filter` non cambia niente. Un campo vuoto resta ammesso, se non è
+`required`. Se il filtro smette di risolversi dopo il salvataggio dello schema (config o
+tassonomie cambiate), il campo non accetta più nessun valore, come un `model` che non porta più a
+un modello.
+
+La forma si discosta **di proposito** da `depends_on` delle tassonomie, che distingue
+`{"taxonomy": …}` da `{"legacy": …}`: qui la chiave è sempre `taxonomy`, e chi scrive il form non
+deve sapere dove vive la tassonomia. Il prezzo è un nome che potrebbe valere per entrambe le parti:
+`poi_types` non può essere l'identifier di una famiglia (il trattino basso è fuori dal formato di
+`TaxonomyTerm::TAXONOMY_IDENTIFIER_FORMAT`), `activities` sì, e in quel caso lo schema rifiuta il
+filtro come ambiguo.
+
+`filter` arriva così com'è in `APP.report_form` del `config.json`: l'App può usarlo per proporre
+solo i contenuti ammessi.
 
 ### Il `config.json`
 
@@ -247,6 +296,18 @@ service toglie dal disco i file già scritti.
 - **Filtri** nell'index: `ReportAppFilter` (per App) e `ReportEcTrackFilter` (per sentiero, con le
   sole EcTrack che hanno almeno una segnalazione: `reportable_type` uguale al tipo della traccia e
   `reportable_id`). Non c'è un filtro per POI.
+- **Form.** Un `report_form` può avere più form (sentieri, itinerari, cammini): il campo «Form»
+  mostra la `label` tradotta del form presa dall'istantanea `form_schema` della segnalazione (lingua
+  corrente, poi italiano, poi la prima), o il `form_id` se la label manca. Il filtro
+  `ReportFormFilter` offre i `form_id` delle segnalazioni che l'utente può vedere, con la label
+  della segnalazione più recente di ogni form (se due form hanno la stessa label, si aggiunge il
+  `form_id` fra parentesi), e filtra su `form_id`. Dopo un cambio di label il filtro mostra quella
+  nuova anche per le segnalazioni vecchie, mentre la colonna mostra per ogni riga la label della sua
+  istantanea. **Colonna nell'index e filtro compaiono solo
+  con almeno due `form_id` distinti** fra le segnalazioni visibili all'utente: con uno solo non
+  distinguono niente. Il conteggio si fa una volta per richiesta (memorizzato negli attributi
+  della richiesta), non per riga. Nella detail view il campo c'è sempre: non costa niente e dice da
+  quale form arriva la segnalazione anche quando oggi ce n'è uno solo.
 - **Liste nelle detail view** della Resource utente (`AbstractUserResource`, campo `HasMany`
   «Reports») e di `EcTrack` ed `EcPoi` (campo `MorphMany`, collassata di default).
 
@@ -263,7 +324,7 @@ La regola dipende dall'interruttore `reports_enabled` delle App, letto in `prope
 
 `ReportPolicy::readableAppIds()` è l'unico punto della regola: lo usano `viewAny` e `view`,
 l'`indexQuery` della Resource (quindi anche le liste nelle detail view di utente e sentiero) e le
-opzioni dei due filtri.
+opzioni dei tre filtri.
 
 ## Privacy
 

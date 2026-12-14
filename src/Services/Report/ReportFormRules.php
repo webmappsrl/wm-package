@@ -194,7 +194,8 @@ class ReportFormRules
      * Il valore di un campo `reportable` è l'id di un record del modello
      * indicato dall'alias `model`, e della stessa App quando la tabella ha
      * `app_id`. Un alias che non porta a un modello (config cambiata dopo il
-     * salvataggio dello schema) non accetta nessun valore.
+     * salvataggio dello schema) non accetta nessun valore. Con `filter` il
+     * contenuto deve avere almeno uno dei `terms` della tassonomia (OR).
      */
     private static function reportableRules(App $app, array $field): array
     {
@@ -211,6 +212,30 @@ class ReportFormRules
             $exists->where('app_id', $app->id);
         }
 
-        return ['integer', $exists];
+        if (! array_key_exists('filter', $field)) {
+            return ['integer', $exists];
+        }
+
+        // Con `filter` il contenuto deve avere almeno uno dei termini. Un filtro che non si
+        // risolve più (config o tassonomie cambiate dopo il salvataggio) non accetta nessun valore,
+        // come un alias di model che non porta a un modello.
+        $filter = (array) $field['filter'];
+        $terms = array_values((array) ($filter['terms'] ?? []));
+        $resolved = is_string($filter['taxonomy'] ?? null) ? ReportableFilter::resolve($class, $filter['taxonomy']) : 'unknown';
+
+        if (is_string($resolved)) {
+            return ['prohibited'];
+        }
+
+        // `bail`: un id inesistente o di un'altra App dà solo l'errore di `exists`, senza le query
+        // del filtro e senza un secondo messaggio fuorviante sullo stesso campo
+        return ['bail', 'integer', $exists, function (string $attribute, mixed $value, \Closure $fail) use ($class, $resolved, $terms): void {
+            $id = filter_var($value, FILTER_VALIDATE_INT);
+
+            // un valore non intero lo rifiuta già `integer`: qui non arriva al database
+            if ($id !== false && ! ReportableFilter::matches($class, $id, $resolved, $terms)) {
+                $fail('The selected :attribute does not have any of the terms the form requires.')->translate();
+            }
+        }];
     }
 }

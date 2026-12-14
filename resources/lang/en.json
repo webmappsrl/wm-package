@@ -775,5 +775,13 @@
     "The reportable field :name needs a model among: :models.": "The reportable field :name needs a model among: :models.",
     "Reported content": "Reported content",
     "The key url is allowed only on checkbox fields and must be a valid URL or an object of valid URLs by language (field :name).": "The key url is allowed only on checkbox fields and must be a valid URL or an object of valid URLs by language (field :name).",
-    "The :attribute field must be checked or unchecked.": "The :attribute field must be checked or unchecked."
+    "The :attribute field must be checked or unchecked.": "The :attribute field must be checked or unchecked.",
+    "The key filter is only allowed on reportable fields (field :name).": "The key filter is only allowed on reportable fields (field :name).",
+    "The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).": "The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).",
+    "The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.": "The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.",
+    "The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.": "The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.",
+    "The filter taxonomy :taxonomy of the field :name does not exist.": "The filter taxonomy :taxonomy of the field :name does not exist.",
+    "The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.": "The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.",
+    "The selected :attribute does not have any of the terms the form requires.": "The selected :attribute does not have any of the terms the form requires.",
+    "Form": "Form"
 }

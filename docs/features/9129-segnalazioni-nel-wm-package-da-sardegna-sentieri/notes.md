@@ -139,6 +139,19 @@ Booleano nel tab `frontend` dell'App; tabella nel package base.
   nel package: i client riempiono la select con gli strumenti che hanno già (WordPress con l'indice
   Elasticsearch delle tracce). Scartato: una rotta `reportables/{model}` per App.
 
+- **Chiave `filter` sul campo `reportable`** (2026-12-14, proposta di Rubens per il form del sito,
+  approvata dal dev). `{"taxonomy": …, "terms": [...]}` limita i contenuti ammessi a quelli con almeno
+  uno dei termini. `taxonomy` si risolve prima fra le tassonomie con tabella propria
+  (`legacy_taxonomies`: `activities`, `poi_types`), poi fra le famiglie di `taxonomy_terms`. Si
+  discosta di proposito da `depends_on`, che per le prime usa `legacy`: il dev vuole una sola chiave
+  nel JSON. Scartato: le due forme di `depends_on`. Per l'app serviranno un componente per il tipo
+  `reportable` (oggi `wm-form` gestisce solo text, textarea, select, selectNearLayer) e un filtro per
+  famiglia nell'API di ricerca, che oggi filtra solo wheres, activities e layers: lavori a parte.
+- **Due tabelle per segnalazioni e recensioni** (2026-12-14, decisione del dev su parere del
+  consulente). Le recensioni avranno una tabella `reviews` propria, con un motore dei form comune da
+  estrarre nel loro ticket: sono pubbliche e moderate, le segnalazioni private. Scartato: una tabella
+  con il tipo.
+
 ## Follow-up
 
 - Correggere `MediaController::destroy` (vedi «Bug trovati»): ticket a parte.

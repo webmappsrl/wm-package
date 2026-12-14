@@ -61,3 +61,17 @@ it('exposes the file limits declared by a file field in report_form', function (
 
     expect($field['accept'])->toBe(['pdf'])->and($field['max_files'])->toBe(2)->and($field['max_size_kb'])->toBe(512);
 });
+
+it('exposes the filter declared by a reportable field in report_form', function () {
+    $filter = ['taxonomy' => 'route-type', 'terms' => ['route-type-trail']];
+    $schema = [[
+        'id' => 'report',
+        'label' => ['it' => 'Segnalazione'],
+        'fields' => [['name' => 'track', 'type' => 'reportable', 'model' => 'ec_track', 'filter' => $filter]],
+    ]];
+    $app = App::factory()->createQuietly(['properties' => ['reports_enabled' => true], 'report_form' => json_encode($schema)]);
+
+    $field = (new AppConfigService($app))->config()['APP']['report_form'][0]['fields'][0];
+
+    expect($field['filter'])->toBe($filter);
+});

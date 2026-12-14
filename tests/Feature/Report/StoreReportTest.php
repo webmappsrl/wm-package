@@ -8,6 +8,8 @@ use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Models\EcTrack;
 use Wm\WmPackage\Models\Report;
+use Wm\WmPackage\Models\TaxonomyActivity;
+use Wm\WmPackage\Models\TaxonomyTerm;
 use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Services\Report\ReportService;
 
@@ -424,4 +426,139 @@ it('rejects a value that is neither a tick nor its absence on an optional checkb
         'form_id' => 'consent',
         'data' => ['privacy' => '1', 'newsletter' => 'maybe'],
     ])->assertUnprocessable()->assertJsonValidationErrors('data.newsletter');
+});
+
+/**
+ * Un'App con un campo reportable limitato da `filter`.
+ */
+function storeReportFilterApp(array $filter): App
+{
+    return App::factory()->createQuietly([
+        'properties' => ['reports_enabled' => true],
+        'report_form' => json_encode([[
+            'id' => 'trail-report',
+            'fields' => [
+                ['name' => 'track', 'type' => 'reportable', 'model' => 'ec_track', 'required' => false, 'filter' => $filter],
+                ['name' => 'description', 'type' => 'textarea', 'required' => false],
+            ],
+        ]]),
+    ]);
+}
+
+/**
+ * La famiglia `route-type` con i termini `route-type-trail` e `route-type-itinerary`.
+ *
+ * @return array<string, TaxonomyTerm>
+ */
+function storeReportRouteTypes(): array
+{
+    $family = TaxonomyTerm::create(['identifier' => 'route-type', 'name' => ['it' => 'Tipo di percorso']]);
+
+    return collect(['trail', 'itinerary'])->mapWithKeys(fn (string $term) => [$term => TaxonomyTerm::create([
+        'identifier' => 'route-type-'.$term,
+        'parent_id' => $family->id,
+        'name' => ['it' => $term],
+    ])])->all();
+}
+
+it('accepts a track that has one of the terms of the filter', function () {
+    $terms = storeReportRouteTypes();
+    $app = storeReportFilterApp(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']]);
+    $track = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+    $track->taxonomyTerms()->attach($terms['trail']->id);
+
+    $id = $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['track' => $track->id],
+    ])->assertCreated()->json('id');
+
+    expect(Report::findOrFail($id)->reportable_id)->toBe($track->id);
+});
+
+it('returns 422 for a track without any of the terms of the filter', function () {
+    $terms = storeReportRouteTypes();
+    $app = storeReportFilterApp(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']]);
+    $track = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+    $track->taxonomyTerms()->attach($terms['itinerary']->id);
+    $bare = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+
+    foreach ([$track, $bare] as $candidate) {
+        $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+            'form_id' => 'trail-report',
+            'data' => ['track' => $candidate->id],
+        ])->assertUnprocessable()->assertJsonValidationErrors('data.track');
+    }
+
+    expect(Report::count())->toBe(0);
+});
+
+it('accepts a track with an allowed activity and rejects one with another activity', function () {
+    $hiking = TaxonomyActivity::create(['name' => ['it' => 'Hiking']]);
+    $trekking = TaxonomyActivity::create(['name' => ['it' => 'Trekking']]);
+    $cycling = TaxonomyActivity::create(['name' => ['it' => 'Cycling']]);
+    $app = storeReportFilterApp(['taxonomy' => 'activities', 'terms' => [$hiking->identifier, $trekking->identifier]]);
+    $allowed = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+    $allowed->taxonomyActivities()->attach($trekking->id);
+    $other = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+    $other->taxonomyActivities()->attach($cycling->id);
+
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['track' => $allowed->id],
+    ])->assertCreated();
+
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['track' => $other->id],
+    ])->assertUnprocessable()->assertJsonValidationErrors('data.track');
+
+    expect(Report::count())->toBe(1);
+});
+
+it('accepts a report without a value in a filtered reportable field', function () {
+    storeReportRouteTypes();
+    $app = storeReportFilterApp(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']]);
+
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['description' => 'x'],
+    ])->assertCreated();
+});
+
+it('gives only the exists error for a missing track in a filtered field', function () {
+    storeReportRouteTypes();
+    $app = storeReportFilterApp(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']]);
+
+    $errors = $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['track' => 999999],
+    ])->assertUnprocessable()->json('errors')['data.track'];
+
+    expect($errors)->toHaveCount(1)->and($errors[0])->toBe(__('validation.exists', ['attribute' => 'data.track']));
+});
+
+it('rejects any value when the filter no longer resolves after the schema was saved', function () {
+    // lo schema è salvato con createQuietly senza la famiglia: come se fosse stata cancellata dopo
+    $app = storeReportFilterApp(['taxonomy' => 'route-type', 'terms' => ['route-type-trail']]);
+    $track = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['track' => $track->id],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['data.track' => __('validation.prohibited', ['attribute' => 'data.track'])]);
+
+    expect(Report::count())->toBe(0);
+});
+
+it('rejects any value when a family with the same name makes a saved legacy filter ambiguous', function () {
+    $hiking = TaxonomyActivity::create(['name' => ['it' => 'Hiking']]);
+    $app = storeReportFilterApp(['taxonomy' => 'activities', 'terms' => [$hiking->identifier]]);
+    $track = EcTrack::factory()->createQuietly(['osmid' => null, 'app_id' => $app->id]);
+    $track->taxonomyActivities()->attach($hiking->id);
+    TaxonomyTerm::create(['identifier' => 'activities', 'name' => ['it' => 'Attività']]);
+
+    $this->withToken(STORE_REPORT_TOKEN)->postJson(storeReportUrl($app), [
+        'form_id' => 'trail-report',
+        'data' => ['track' => $track->id],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['data.track' => __('validation.prohibited', ['attribute' => 'data.track'])]);
 });

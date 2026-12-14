@@ -800,5 +800,13 @@
     "The reportable field :name needs a model among: :models.": "Il campo reportable :name richiede un model tra: :models.",
     "Reported content": "Contenuto segnalato",
     "The key url is allowed only on checkbox fields and must be a valid URL or an object of valid URLs by language (field :name).": "La chiave url è ammessa solo sui campi checkbox e deve essere un URL valido o un oggetto di URL validi per lingua (campo :name).",
-    "The :attribute field must be checked or unchecked.": "Il campo :attribute deve essere spuntato o non spuntato."
+    "The :attribute field must be checked or unchecked.": "Il campo :attribute deve essere spuntato o non spuntato.",
+    "The key filter is only allowed on reportable fields (field :name).": "La chiave filter è ammessa solo sui campi reportable (campo :name).",
+    "The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).": "Il filter del campo reportable :name deve essere un oggetto con solo taxonomy (una stringa) e terms (una lista non vuota di stringhe).",
+    "The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.": "La tassonomia :taxonomy del filter del campo :name è ambigua: è sia una tassonomia storica sia una famiglia di tassonomie.",
+    "The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.": "La tassonomia :taxonomy del filter del campo :name non si applica al model del campo.",
+    "The filter taxonomy :taxonomy of the field :name does not exist.": "La tassonomia :taxonomy del filter del campo :name non esiste.",
+    "The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.": "Il filter del campo :name ha termini che non appartengono alla tassonomia :taxonomy: :terms.",
+    "The selected :attribute does not have any of the terms the form requires.": "Il contenuto scelto in :attribute non ha nessuno dei termini richiesti dal form.",
+    "Form": "Form"
 }

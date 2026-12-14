@@ -205,5 +205,13 @@
     "The reportable field :name needs a model among: :models.": "Das reportable-Feld :name braucht ein model aus: :models.",
     "Reported content": "Gemeldeter Inhalt",
     "The key url is allowed only on checkbox fields and must be a valid URL or an object of valid URLs by language (field :name).": "Der Schlüssel url ist nur bei checkbox-Feldern erlaubt und muss eine gültige URL oder ein Objekt gültiger URLs je Sprache sein (Feld :name).",
-    "The :attribute field must be checked or unchecked.": "Das Feld :attribute muss angekreuzt oder nicht angekreuzt sein."
+    "The :attribute field must be checked or unchecked.": "Das Feld :attribute muss angekreuzt oder nicht angekreuzt sein.",
+    "The key filter is only allowed on reportable fields (field :name).": "Der Schlüssel filter ist nur bei reportable-Feldern erlaubt (Feld :name).",
+    "The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).": "Der filter des reportable-Felds :name muss ein Objekt mit nur taxonomy (eine Zeichenkette) und terms (eine nicht leere Liste von Zeichenketten) sein.",
+    "The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.": "Die Taxonomie :taxonomy im filter des Felds :name ist mehrdeutig: Sie ist sowohl eine alte Taxonomie als auch eine Taxonomie-Familie.",
+    "The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.": "Die Taxonomie :taxonomy im filter des Felds :name gilt nicht für das model des Felds.",
+    "The filter taxonomy :taxonomy of the field :name does not exist.": "Die Taxonomie :taxonomy im filter des Felds :name existiert nicht.",
+    "The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.": "Der filter des Felds :name enthält Begriffe, die nicht zur Taxonomie :taxonomy gehören: :terms.",
+    "The selected :attribute does not have any of the terms the form requires.": "Der in :attribute gewählte Inhalt hat keinen der vom Formular verlangten Begriffe.",
+    "Form": "Formular"
 }

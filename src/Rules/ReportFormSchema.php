@@ -4,7 +4,9 @@ namespace Wm\WmPackage\Rules;
 
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Model;
 use Wm\WmPackage\Models\Report;
+use Wm\WmPackage\Services\Report\ReportableFilter;
 
 /**
  * Valida lo schema JSON del form delle segnalazioni di un'App.
@@ -23,7 +25,9 @@ use Wm\WmPackage\Models\Report;
  * Il campo `reportable` lega la segnalazione a un contenuto: la chiave `model`
  * (obbligatoria, ammessa solo lì) è un alias di
  * `wm-package.reports.reportable_models`, e un form ne ha al massimo uno, così
- * la segnalazione riferisce un solo contenuto.
+ * la segnalazione riferisce un solo contenuto. La chiave facoltativa `filter`,
+ * ammessa solo lì, limita i contenuti a quelli con certi termini di una
+ * tassonomia (`ReportableFilter`).
  *
  * Il campo `checkbox` (per esempio il consenso privacy) può dichiarare `url`, il
  * link alla pagina da leggere: una stringa o un oggetto lingua → stringa, ogni
@@ -201,6 +205,12 @@ class ReportFormSchema implements ValidationRule
                 return false;
             }
 
+            if (array_key_exists('filter', $field)) {
+                $fail(__('The key filter is only allowed on reportable fields (field :name).', ['name' => $name]));
+
+                return false;
+            }
+
             return true;
         }
 
@@ -213,6 +223,56 @@ class ReportFormSchema implements ValidationRule
             $fail(__('The reportable field :name needs a model among: :models.', [
                 'name' => $name,
                 'models' => implode(', ', array_keys($models)),
+            ]));
+
+            return false;
+        }
+
+        return ! array_key_exists('filter', $field) || $this->filterIsValid($name, $field['filter'], Report::reportableModelFor($model), $fail);
+    }
+
+    /**
+     * `filter` di un campo `reportable`: un oggetto con solo `taxonomy` (stringa) e `terms` (lista
+     * non vuota di stringhe). La tassonomia deve risolversi senza ambiguità, il modello deve avere
+     * la relazione e ogni termine deve appartenere alla tassonomia (`ReportableFilter`).
+     *
+     * @param  class-string<Model>  $class
+     */
+    private function filterIsValid(string $name, mixed $filter, string $class, Closure $fail): bool
+    {
+        $keys = is_array($filter) ? array_keys($filter) : [];
+        sort($keys);
+        $terms = is_array($filter) ? ($filter['terms'] ?? null) : null;
+
+        if ($keys !== ['taxonomy', 'terms']
+            || ! is_string($filter['taxonomy']) || $filter['taxonomy'] === ''
+            || ! is_array($terms) || $terms === [] || ! array_is_list($terms)
+            || array_filter($terms, fn ($term) => ! is_string($term) || $term === '') !== []) {
+            $fail(__('The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).', ['name' => $name]));
+
+            return false;
+        }
+
+        $taxonomy = $filter['taxonomy'];
+        $resolved = ReportableFilter::resolve($class, $taxonomy);
+
+        if (is_string($resolved)) {
+            $fail(match ($resolved) {
+                'ambiguous' => __('The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.', ['taxonomy' => $taxonomy, 'name' => $name]),
+                'relation' => __('The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.', ['taxonomy' => $taxonomy, 'name' => $name]),
+                default => __('The filter taxonomy :taxonomy of the field :name does not exist.', ['taxonomy' => $taxonomy, 'name' => $name]),
+            });
+
+            return false;
+        }
+
+        $missing = ReportableFilter::missingTerms($resolved, $terms);
+
+        if ($missing !== []) {
+            $fail(__('The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.', [
+                'name' => $name,
+                'taxonomy' => $taxonomy,
+                'terms' => implode(', ', $missing),
             ]));
 
             return false;

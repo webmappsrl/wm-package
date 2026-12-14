@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Events\ServingNova;
@@ -24,6 +25,7 @@ use Wm\WmPackage\Nova\EcPoi as EcPoiResource;
 use Wm\WmPackage\Nova\EcTrack as EcTrackResource;
 use Wm\WmPackage\Nova\Filters\ReportAppFilter;
 use Wm\WmPackage\Nova\Filters\ReportEcTrackFilter;
+use Wm\WmPackage\Nova\Filters\ReportFormFilter;
 use Wm\WmPackage\Nova\Report as ReportResource;
 use Wm\WmPackage\Policies\ReportPolicy;
 use Wm\WmPackage\Services\Report\ReportService;
@@ -370,4 +372,113 @@ it('saves and filters with the same type when ec_track_model changes at runtime'
     expect($report->reportable_type)->toBe('App\\Models\\ReportResourceTestTrack')
         ->and((new ReportEcTrackFilter)->apply($request, Report::query(), $track->id)->pluck('id')->all())->toBe([$report->id])
         ->and((new ReportEcTrackFilter)->options($request))->toBe(["Pini (#{$track->id})" => $track->id]);
+});
+
+/**
+ * Una segnalazione di un form, con la label nell'istantanea dello schema.
+ */
+function reportOfForm(string $formId, ?array $label, array $attributes = []): Report
+{
+    return Report::factory()->create([
+        'form_id' => $formId,
+        'form_schema' => array_filter(['id' => $formId, 'label' => $label, 'fields' => []], fn ($value) => $value !== null),
+        ...$attributes,
+    ]);
+}
+
+function reportIndexRequest(User $user): NovaRequest
+{
+    test()->actingAs($user);
+    $request = NovaRequest::create('/nova-api/reports', 'GET');
+    $request->setUserResolver(fn () => $user);
+
+    return $request;
+}
+
+/**
+ * @return array{0: bool, 1: bool} se l'index mostra la colonna «Form» e se c'è il filtro
+ */
+function formColumnAndFilter(NovaRequest $request, Report $report): array
+{
+    $resource = new ReportResource($report);
+    $column = $resource->indexFields($request)->contains(fn ($field) => $field->attribute === 'form_id');
+    $filter = collect($resource->filters($request))->contains(fn ($filter) => $filter instanceof ReportFormFilter);
+
+    return [$column, $filter];
+}
+
+it('hides the form column and filter with a single form', function () {
+    $report = reportOfForm('trails', ['it' => 'Sentieri']);
+    reportOfForm('trails', ['it' => 'Sentieri']);
+    $request = reportIndexRequest(reportUser('Administrator'));
+
+    expect(formColumnAndFilter($request, $report))->toBe([false, false]);
+
+    // nella detail view il campo resta, con la label tradotta
+    $detail = (new ReportResource($report))->detailFields($request)->firstWhere('attribute', 'form_id');
+    expect($detail?->value)->toBe('Sentieri');
+});
+
+it('shows the form column and filter with two forms', function () {
+    $report = reportOfForm('trails', ['it' => 'Sentieri', 'en' => 'Trails']);
+    reportOfForm('walks', ['it' => 'Cammini']);
+    $request = reportIndexRequest(reportUser('Administrator'));
+
+    expect(formColumnAndFilter($request, $report))->toBe([true, true]);
+
+    app()->setLocale('en');
+    $column = (new ReportResource($report))->indexFields($request)->firstWhere('attribute', 'form_id');
+    expect($column->value)->toBe('Trails');
+});
+
+it('filters by form and labels the options from the latest schema, falling back to the form id', function () {
+    reportOfForm('trails', ['it' => 'Vecchia label']);
+    $trail = reportOfForm('trails', ['it' => 'Sentieri']);
+    $walk = reportOfForm('walks', null);
+    $request = reportIndexRequest(reportUser('Administrator'));
+
+    expect((new ReportFormFilter)->options($request))->toBe(['Sentieri' => 'trails', 'walks' => 'walks'])
+        ->and((new ReportFormFilter)->apply($request, Report::query(), 'walks')->pluck('id')->all())->toBe([$walk->id])
+        ->and((new ReportFormFilter)->apply($request, Report::query(), 'trails')->orderBy('id')->pluck('id')->last())->toBe($trail->id);
+});
+
+it('adds the form id to two forms with the same label', function () {
+    reportOfForm('trails', ['it' => 'Segnalazione']);
+    reportOfForm('walks', ['it' => 'Segnalazione']);
+    $request = reportIndexRequest(reportUser('Administrator'));
+
+    expect((new ReportFormFilter)->options($request))->toBe(['Segnalazione (trails)' => 'trails', 'Segnalazione (walks)' => 'walks']);
+});
+
+it('offers to an Editor only the forms of their apps and counts only those', function () {
+    $editor = reportUser('Editor');
+    $own = reportApp(true, $editor);
+    $report = reportOfForm('trails', ['it' => 'Sentieri'], ['app_id' => $own->id]);
+    reportOfForm('walks', ['it' => 'Cammini']);
+    $request = reportIndexRequest($editor->fresh());
+
+    expect((new ReportFormFilter)->options($request))->toBe(['Sentieri' => 'trails'])
+        ->and(formColumnAndFilter($request, $report))->toBe([false, false]);
+
+    reportOfForm('routes', ['it' => 'Itinerari'], ['app_id' => $own->id]);
+    $request = reportIndexRequest($editor->fresh());
+
+    expect((new ReportFormFilter)->options($request))->toBe(['Itinerari' => 'routes', 'Sentieri' => 'trails'])
+        ->and(formColumnAndFilter($request, $report))->toBe([true, true]);
+});
+
+it('counts the forms once per request', function () {
+    reportOfForm('trails', ['it' => 'Sentieri']);
+    reportOfForm('walks', ['it' => 'Cammini']);
+    $request = reportIndexRequest(reportUser('Administrator'));
+    ReportFormFilter::isUseful($request);
+
+    DB::enableQueryLog();
+    foreach (Report::all() as $report) {
+        (new ReportResource($report))->indexFields($request);
+    }
+    $formQueries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'max(id)'));
+    DB::disableQueryLog();
+
+    expect($formQueries)->toHaveCount(0);
 });

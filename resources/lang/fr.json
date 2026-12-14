@@ -205,5 +205,13 @@
     "The reportable field :name needs a model among: :models.": "Le champ reportable :name requiert un model parmi : :models.",
     "Reported content": "Contenu signalé",
     "The key url is allowed only on checkbox fields and must be a valid URL or an object of valid URLs by language (field :name).": "La clé url n'est autorisée que sur les champs checkbox et doit être une URL valide ou un objet d'URL valides par langue (champ :name).",
-    "The :attribute field must be checked or unchecked.": "Le champ :attribute doit être coché ou décoché."
+    "The :attribute field must be checked or unchecked.": "Le champ :attribute doit être coché ou décoché.",
+    "The key filter is only allowed on reportable fields (field :name).": "La clé filter n'est autorisée que sur les champs reportable (champ :name).",
+    "The filter of the reportable field :name must be an object with only taxonomy (a string) and terms (a non-empty list of strings).": "Le filter du champ reportable :name doit être un objet avec seulement taxonomy (une chaîne) et terms (une liste non vide de chaînes).",
+    "The filter taxonomy :taxonomy of the field :name is ambiguous: it is both a legacy taxonomy and a taxonomy family.": "La taxonomie :taxonomy du filter du champ :name est ambiguë : c'est à la fois une taxonomie historique et une famille de taxonomies.",
+    "The filter taxonomy :taxonomy of the field :name does not apply to the model of the field.": "La taxonomie :taxonomy du filter du champ :name ne s'applique pas au model du champ.",
+    "The filter taxonomy :taxonomy of the field :name does not exist.": "La taxonomie :taxonomy du filter du champ :name n'existe pas.",
+    "The filter of the field :name has terms that do not belong to the taxonomy :taxonomy: :terms.": "Le filter du champ :name a des termes qui n'appartiennent pas à la taxonomie :taxonomy : :terms.",
+    "The selected :attribute does not have any of the terms the form requires.": "Le contenu choisi dans :attribute n'a aucun des termes requis par le formulaire.",
+    "Form": "Formulaire"
 }
