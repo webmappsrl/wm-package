@@ -144,8 +144,17 @@ class MediaService extends BaseService
         return "thumbnail_{$width}_{$height}";
     }
 
+    /**
+     * Il nome della conversion 400×200, la thumbnail che il config.json usa per le immagini di layer
+     * e attività: un punto solo, così chi la legge e chi aspetta che sia pronta non divergono (oc:9080).
+     */
+    public function thumbnailConversionName(): string
+    {
+        return $this->getMediaConversionNameByWidthAndHeight(400, 200);
+    }
+
     public function getThumbnailUrl(Media $media)
     {
-        return $media->getUrl($this->getMediaConversionNameByWidthAndHeight(400, 200));
+        return $media->getUrl($this->thumbnailConversionName());
     }
 }

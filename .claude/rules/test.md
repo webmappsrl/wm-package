@@ -16,6 +16,11 @@ Si applica quando scrivi o modifichi un test del package.
 - **Un test che non dichiara il `TestCase` giusto fallisce in silenzio**: package e consumer hanno
   due `TestCase` diversi, e i consumer non registrano l'autoload del package. Il dettaglio è in
   [docs/knowledge/testare-il-package.md](docs/knowledge/testare-il-package.md).
+- **Un test che usa `Tests\TestCase` (quello dello shard) va aggiunto agli `<exclude>` di
+  `phpunit.xml.dist`.** Sulla CI il package gira da solo, la classe non esiste e Pest si ferma
+  prima di lanciare qualunque test con «The class `Tests\TestCase` was not found». Dallo shard
+  l'elenco non si legge, quindi il test continua a girare lì. Oggi i file con `Tests\TestCase` e
+  quelli esclusi coincidono (oc:9080).
 - Nelle Action invocate direttamente nei test `request()->user()` è **sempre `null`** (si bypassa
   il kernel HTTP): si usa `auth()->user()`, identico in produzione (oc:8486).
 - `Bus::fake()` non impedisce l'acquisizione del lock di un job `ShouldBeUnique`: gira in

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Http\Requests\NovaRequest;
 use Laravel\Nova\Panel;
 use Tests\TestCase;
@@ -12,6 +16,8 @@ use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\TaxonomyActivity as TaxonomyActivityModel;
 use Wm\WmPackage\Nova\App as AppResource;
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollItemRepeatable;
+use Wm\WmPackage\Services\Models\App\AppConfigService;
+use Wm\WmPackage\Services\Models\MediaService;
 
 uses(TestCase::class, DatabaseTransactions::class);
 
@@ -234,4 +240,49 @@ it('resolves stored horizontal scroll activities items back through the Repeater
 
     expect($titleField->value)->toBe($expectedTitle);
     expect($resField->value)->toBe('hiking');
+});
+
+it('stores an empty image_url in config_home when the activity has an image', function () {
+    config(['cache.stores.redis.driver' => 'array']);
+    Storage::fake('wmfe');
+    Bus::fake();
+
+    $app = App::factory()->createQuietly(['config_home' => null]);
+    $identifier = 'hiking-'.uniqid();
+    $activity = TaxonomyActivityModel::create([
+        'identifier' => $identifier,
+        'name' => ['it' => 'Escursionismo', 'en' => 'Escursionismo'],
+    ]);
+    $media = $activity->addMedia(UploadedFile::fake()->image('hiking.jpg', 800, 600))->toMediaCollection('default');
+    $media->markAsConversionGenerated(MediaService::make()->thumbnailConversionName());
+    $media->save();
+
+    $groups = [
+        horizontalScrollActivitiesGroup('new-group-1', 'Attività', [
+            horizontalScrollItemBlock($identifier, null, ''),
+        ]),
+    ];
+
+    $field = appConfigHomeField($app);
+    $symfonyRequest = HttpRequest::create("/nova-api/apps/{$app->id}", 'PUT', ['config_home' => $groups]);
+    $request = NovaRequest::createFrom($symfonyRequest, new NovaRequest);
+
+    fillHomeField($field, $request, $app);
+    $app->saveQuietly();
+
+    // In config_home l'elemento resta senza URL: nel form il field Image URL torna vuoto.
+    $stored = json_decode($app->fresh()->getRawOriginal('config_home'), true);
+    expect($stored['HOME'][0]['items'][0]['image_url'])->toBe('');
+
+    // Nel config.json esce con la thumbnail dell'attività.
+    $home = (new AppConfigService($app->fresh()))->config()['HOME'];
+    expect($home[0]['items'][0]['image_url'])->toBe(MediaService::make()->getThumbnailUrl($media->fresh()));
+});
+
+it('explains in the Image URL help what happens when it is left empty', function () {
+    $field = collect((new HorizontalScrollItemRepeatable([]))->fields(NovaRequest::create('/')))
+        ->first(fn ($field) => $field instanceof Text && $field->attribute === 'image_url');
+
+    expect($field)->not->toBeNull()
+        ->and($field->helpText)->toBe(__('If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.'));
 });

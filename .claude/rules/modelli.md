@@ -45,3 +45,9 @@ Si applica quando tocchi modelli, trait, observer o enum del package.
 - «Reindicizza Scout» (`ReindexAppScoutAction`) riscrive i documenti nell'indice esistente con
   `searchable()` e non applica un mapping cambiato: per cambiare il tipo di un campo serve
   `scout:import`, che crea un indice nuovo e sposta l'alias (oc:8681).
+- `GeometryModel::getMorphClass()` salva il tipo come `App\Models\<Classe>`: dove lo shard non ha
+  quella classe, un media su un model senza alias nella `morphMap` di `WmPackageServiceProvider` fa
+  morire `MediaObserver::creating()` con «Class not found», un `Error` che il suo `catch (\Exception)`
+  non prende. Fra le tassonomie l'alias c'è solo per `TaxonomyActivity`: per dare un media a un'altra
+  aggiungi il suo, ma non dove uno shard ha una propria classe con quel nome (camminiditalia ha
+  `App\Models\TaxonomyPoiType`) (oc:9080).

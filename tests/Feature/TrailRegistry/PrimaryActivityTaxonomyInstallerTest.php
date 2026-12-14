@@ -149,3 +149,38 @@ it('mette la primaria prima delle scale di difficolta nel tab', function () {
 
     expect($family->sort_order)->toBeLessThan(0);
 });
+
+it('riallinea il nome dei termini dal nome dell\'attività, senza toccare le app', function () {
+    TaxonomyActivity::create(['identifier' => 'horse', 'name' => ['it' => 'Cavallo', 'en' => 'Horse']]);
+    app(PrimaryActivityTaxonomyInstaller::class)->install();
+
+    // L'app nasce dopo `install()`: la famiglia non le e' legata, e se
+    // `realignNames()` richiamasse `enableForExistingApps()` la legherebbe.
+    $app = App::factory()->createQuietly();
+    $poiOnly = TaxonomyTerm::create(['identifier' => 'only-poi-family', 'name' => ['it' => 'Solo POI']]);
+    $app->syncTaxonomiesForModel('EcPoi', [$poiOnly->id]);
+    $pivotBefore = DB::table('app_taxonomy_term')->orderBy('id')->get()->toArray();
+
+    TaxonomyActivity::query()->where('identifier', 'horse')
+        ->first()
+        ->setTranslation('name', 'it', 'Equitazione')
+        ->setTranslation('name', 'en', 'Horse riding')
+        ->save();
+
+    $changed = app(PrimaryActivityTaxonomyInstaller::class)->realignNames();
+
+    $term = TaxonomyTerm::query()->where('identifier', 'primary-activity-horse')->first();
+    expect($changed)->toBe(1)
+        ->and($term->getTranslation('name', 'it', false))->toBe('Equitazione')
+        ->and($term->getTranslation('name', 'en', false))->toBe('Horse riding')
+        // Il pivot delle app e' identico: nessun legame aggiunto, tolto o riscritto.
+        ->and(DB::table('app_taxonomy_term')->orderBy('id')->get()->toArray())->toEqual($pivotBefore)
+        // Una seconda chiamata non ha piu' nulla da riallineare.
+        ->and(app(PrimaryActivityTaxonomyInstaller::class)->realignNames())->toBe(0);
+});
+
+it('non fa nulla se la famiglia non esiste', function () {
+    expect(app(PrimaryActivityTaxonomyInstaller::class)->realignNames())->toBe(0)
+        // Non crea la famiglia: e' compito di `install()`.
+        ->and(TaxonomyTerm::query()->where('identifier', 'primary-activity')->count())->toBe(0);
+});

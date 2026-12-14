@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Nova;
 
+use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
 use Laravel\Nova\Fields\MorphToMany;
 use Laravel\Nova\Http\Requests\NovaRequest;
 
@@ -30,6 +31,11 @@ class TaxonomyActivity extends AbstractTaxonomyResource
     {
         return [
             ...parent::fields($request),
+            // Usata dai caroselli delle attività della home quando un elemento non ha Image URL
+            // (oc:9080). Niente ->rules(): sui campi media valida l'intera collection e blocca
+            // ogni salvataggio (oc:8247).
+            Images::make(__('Image'), 'default')
+                ->help(__('Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.')),
             MorphToMany::make('Tracks Associate', 'ecTracks', EcTrack::class)
                 ->display('name')
                 ->help('Punti di interesse associati a questa tassonomia'),

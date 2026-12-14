@@ -10,12 +10,16 @@ use Wm\WmPackage\Models\EcTrack as EcTrackModel;
 use Wm\WmPackage\Models\Layer;
 use Wm\WmPackage\Models\TaxonomyActivity as TaxonomyActivityModel;
 use Wm\WmPackage\Models\TaxonomyPoiType as TaxonomyPoiTypeModel;
+use Wm\WmPackage\Models\TaxonomyTerm as TaxonomyTermModel;
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollItemRepeatable;
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollPoiTrackItemRepeatable;
 use Wm\WmPackage\Nova\Traits\HasFlexibleTranslatableFields;
 
 class ConfigHomeResolver implements ResolverInterface
 {
+    /** Prefisso della chiave dei layout generati per le tassonomie di `taxonomy_terms` (oc:9080). */
+    private const TAXONOMY_LAYOUT_PREFIX = 'horizontal_scroll_';
+
     use HasFlexibleTranslatableFields;
 
     public function get($resource, $attribute, $layouts): Collection
@@ -87,10 +91,16 @@ class ConfigHomeResolver implements ResolverInterface
     private function resolveLayoutName(array $item): string
     {
         if (($item['box_type'] ?? null) === 'horizontal_scroll') {
-            return match ($item['item_type'] ?? null) {
+            $itemType = $item['item_type'] ?? null;
+
+            return match ($itemType) {
                 'activities' => 'horizontal_scroll_activities',
                 'poi_types' => 'horizontal_scroll_poi_types',
-                default => 'horizontal_scroll',
+                // Ogni altro `item_type` è l'identifier di una tassonomia di `taxonomy_terms`, e
+                // il suo layout porta lo stesso identifier nella chiave (oc:9080).
+                default => is_string($itemType) && $itemType !== ''
+                    ? self::TAXONOMY_LAYOUT_PREFIX.$itemType
+                    : 'horizontal_scroll',
             };
         }
 
@@ -169,7 +179,17 @@ class ConfigHomeResolver implements ResolverInterface
             'horizontal_scroll_activities' => $this->buildHorizontalScrollElement($resource, $attribute, $layout, $groupIndex, 'activities'),
             'horizontal_scroll_poi_types' => $this->buildHorizontalScrollElement($resource, $attribute, $layout, $groupIndex, 'poi_types'),
             'horizontal_scroll_poi_track' => $this->buildPoiTrackElement($resource, $attribute, $layout, $groupIndex),
-            default => $this->buildGenericElement($layout),
+            // Il layout di una tassonomia di `taxonomy_terms`: l'`item_type` è il suo identifier,
+            // cioè la chiave del layout senza il prefisso (oc:9080).
+            default => str_starts_with($layout->name(), self::TAXONOMY_LAYOUT_PREFIX)
+                ? $this->buildHorizontalScrollElement(
+                    $resource,
+                    $attribute,
+                    $layout,
+                    $groupIndex,
+                    substr($layout->name(), strlen(self::TAXONOMY_LAYOUT_PREFIX))
+                )
+                : $this->buildGenericElement($layout),
         };
     }
 
@@ -423,7 +443,21 @@ class ConfigHomeResolver implements ResolverInterface
             return $title !== [] ? ['title' => $title, 'res' => 'poi_type_'.$poiType->identifier] : [];
         }
 
-        return [];
+        // Ogni altro `item_type` è l'identifier di una tassonomia di `taxonomy_terms`: l'elemento
+        // è un suo termine. Senza questo ramo gli elementi venivano scartati da
+        // fromRepeaterItems() e il carosello si salvava vuoto (oc:9080).
+        $term = TaxonomyTermModel::query()
+            ->where('identifier', $res)
+            ->whereHas('parent', fn ($query) => $query->where('identifier', $itemType))
+            ->first(['identifier', 'name']);
+
+        if (! $term || empty($term->identifier)) {
+            return [];
+        }
+
+        $title = $this->normalizeTaxonomyTitle($term->name, $term->identifier);
+
+        return $title !== [] ? ['title' => $title, 'res' => $term->identifier] : [];
     }
 
     private function normalizeTaxonomyTitle($name, string $fallback): array

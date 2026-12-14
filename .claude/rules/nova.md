@@ -83,3 +83,15 @@ Si applica quando tocchi Resource, campi, action o card Nova del package.
   `__()` (oc:8672).
 - `replicate()` su un media lascia la copia con una foto che risponde 404: si usa `Media::copy()`,
   che però va affiancato da due controlli — vedi [docs/knowledge/media-e-avatar.md](../../docs/knowledge/media-e-avatar.md) (oc:8967).
+- **`->showOnDetail()` su un `Repeater` con preset custom rompe la detail view**: sul dettaglio
+  Nova passa al preset il gruppo Flexible, che è un **array**, e `Presets\JSON::get()` fa
+  `$model->{$attribute}` — «Attempt to read property "items" on array». Regge solo un preset con un
+  `get()` proprio che accetta anche gli array, come quello del box Poi/Traccia (oc:9080).
+- **Due campi con lo stesso `attribute` nello stesso layout Flexible si sovrascrivono nel `fill`**:
+  un campo di sola lettura che mostra `items` accanto al Repeater di `items` fa salvare il box
+  vuoto. Il campo in più prende un attributo suo e legge il valore dal gruppo in `resolveUsing()`,
+  dove `$this` è il campo e non la Resource (oc:9080).
+- **Il gruppo Flexible arriva in tre forme** a seconda del punto: oggetto `Layout` nel form, array
+  piatto, o array con gli attributi annidati sotto `attributes` sulla detail view. Un campo che
+  legge un attributo del gruppo le regge tutte e tre, altrimenti funziona solo in uno dei tre posti
+  (oc:9080).

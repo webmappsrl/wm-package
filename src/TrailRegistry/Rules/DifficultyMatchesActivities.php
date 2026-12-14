@@ -22,7 +22,7 @@ use Wm\WmPackage\TrailRegistry\Schema\ApplicationSchema;
  * valore che l'API riceve, cosi' come arriva: `mtb-difficulty-BC` per `BC`,
  * `horse-difficulty-easy` per `easy`. Le sigle delle scale ufficiali (CAI, MTB,
  * accessibilita') restano maiuscole perche' sono una convenzione; dove
- * l'etichetta era una parola italiana — ippovia, nordic walking, sentieri
+ * l'etichetta era una parola italiana — equitazione, nordic walking, sentieri
  * didattici, mobilita' dolce — il valore e' un codice inglese minuscolo, perche'
  * «Facile» non e' una convenzione ma una label, che in Nova si puo' rinominare.
  *

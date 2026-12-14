@@ -641,6 +641,10 @@ class WmPackageServiceProvider extends PackageServiceProvider
             'App\Models\EcTrack' => Models\EcTrack::class,
             'App\Models\Layer' => Models\Layer::class,
             'App\Models\App' => AppModel::class,
+            // GeometryModel::getMorphClass() salva il tipo come 'App\Models\<Classe>': senza
+            // l'alias, il media di un'attività non si risolve dove lo shard non ha quella classe
+            // (oc:9080).
+            'App\Models\TaxonomyActivity' => Models\TaxonomyActivity::class,
         ]);
 
         // #######

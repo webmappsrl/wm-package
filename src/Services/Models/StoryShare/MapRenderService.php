@@ -11,6 +11,7 @@ use RuntimeException;
 use Throwable;
 use Wm\WmPackage\Enums\AppTiles;
 use Wm\WmPackage\Models\App;
+use Wm\WmPackage\Models\Tile;
 use Wm\WmPackage\Models\UgcTrack;
 
 /**
@@ -242,10 +243,17 @@ class MapRenderService
      * (`app_tile` pivot, `sort_order` 0 = default/base — see AppConfigService.php, which
      * relies on the same ordering to build the `MAP.tiles` config.json entry), falling back
      * to the generic `webmapp` XYZ tiles only if the app has no tile configured at all.
+     *
+     * Solo le mappe raster: una vettoriale ha in `server_xyz` l'URL di uno style JSON, non un
+     * template `{z}/{x}/{y}`, e il rendering fallirebbe. Un'App con solo mappe vettoriali
+     * ricade sul ripiego `webmapp` (oc:9085).
      */
     private function resolveTileUrlTemplate(App $app): string
     {
-        $baseTile = $app->tiles()->orderBy('app_tile.sort_order')->first();
+        $baseTile = $app->tiles()
+            ->where('tiles.source_type', Tile::SOURCE_TYPE_RASTER)
+            ->orderBy('app_tile.sort_order')
+            ->first();
 
         if ($baseTile !== null && ! empty($baseTile->server_xyz)) {
             return $baseTile->server_xyz;

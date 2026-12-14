@@ -260,7 +260,7 @@ class ApproveTrailApplication extends Action
     /**
      * Le attivita' ammesse dallo schema, etichettate con il nome della
      * `TaxonomyActivity` corrispondente: in forestas i nomi non assomigliano
-     * agli identifier (`hiking` e' «Alte vie»). Se la riga manca, l'etichetta
+     * agli identifier (`hiking` e' «Escursionismo»). Se la riga manca, l'etichetta
      * e' l'identifier. Con `$only` si restringe alle attivita' indicate, nell'ordine
      * dello schema.
      *

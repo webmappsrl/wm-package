@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Nova\Http\Requests\NovaRequest;
 use Wm\WmPackage\Models\EcTrack;
 use Wm\WmPackage\Models\TaxonomyActivity;
 use Wm\WmPackage\Models\TaxonomyWhere;
@@ -113,4 +115,56 @@ it('legge la colonna icon dove esiste, e il nome tradotto', function () {
 
     expect($option)->not->toBeNull();
     expect($option['label'])->toBe('Attività di prova');
+});
+
+/**
+ * Le righe dichiarate `hidden` sono quelle che uno shard non vuole offrire in una tassonomia
+ * storica. Due garanzie vanno tenute insieme: non compaiono fra le opzioni, e salvando il campo
+ * non si perdono le relazioni verso di loro, che l'utente non ha mai visto.
+ */
+function hiddenActivitiesDefinition(array $hidden): array
+{
+    return [[
+        'key' => 'activities', 'relation' => 'taxonomyActivities', 'model' => TaxonomyActivity::class,
+        'label' => 'Activities', 'tab' => 'Activities', 'hidden' => $hidden,
+    ]];
+}
+
+it('non offre fra le opzioni le righe dichiarate hidden', function () {
+    TaxonomyActivity::query()->forceCreate(['name' => ['it' => 'Visibile'], 'identifier' => 'hidden-test-visible']);
+    TaxonomyActivity::query()->forceCreate(['name' => ['it' => 'Nascosta'], 'identifier' => 'hidden-test-hidden']);
+
+    $fields = taxonomyFieldsHost(hiddenActivitiesDefinition(['hidden-test-hidden']))->build();
+    $labels = collect(collect($fields['Activities'])->last()->meta()['options'])->pluck('label')->all();
+
+    expect($labels)->toContain('Visibile')
+        ->and($labels)->not->toContain('Nascosta');
+});
+
+it('salvando non stacca una riga hidden, ma stacca una offerta e deselezionata', function () {
+    Storage::fake('wmfe');
+
+    $visible = TaxonomyActivity::query()->forceCreate(['name' => ['it' => 'Visibile'], 'identifier' => 'hidden-test-visible']);
+    $hidden = TaxonomyActivity::query()->forceCreate(['name' => ['it' => 'Nascosta'], 'identifier' => 'hidden-test-hidden']);
+    $kept = TaxonomyActivity::query()->forceCreate(['name' => ['it' => 'Tenuta'], 'identifier' => 'hidden-test-kept']);
+
+    $track = EcTrack::factory()->createQuietly();
+    $track->taxonomyActivities()->attach([$visible->id, $hidden->id, $kept->id]);
+
+    $fields = taxonomyFieldsHost(hiddenActivitiesDefinition(['hidden-test-hidden']))->build();
+    $field = collect($fields['Activities'])->last();
+
+    // L'utente lascia selezionata solo «Tenuta»: «Visibile» è deselezionata, «Nascosta» non gli
+    // è mai stata mostrata.
+    ($field->fill(
+        NovaRequest::create('/nova-api/ec-tracks/'.$track->id, 'PUT', [
+            'legacy_taxonomy_activities' => (string) $kept->id,
+        ]),
+        $track
+    ))();
+
+    // La controprova sta nella riga offerta e deselezionata: senza, il test passerebbe anche se
+    // il campo non staccasse mai nulla.
+    expect($track->fresh()->taxonomyActivities->pluck('id')->sort()->values()->all())
+        ->toBe(collect([$hidden->id, $kept->id])->sort()->values()->all());
 });

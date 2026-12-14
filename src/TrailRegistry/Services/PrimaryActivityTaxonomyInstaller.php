@@ -81,6 +81,62 @@ class PrimaryActivityTaxonomyInstaller
     }
 
     /**
+     * Riscrive il solo `name` dei termini figli, copiandolo dalla
+     * `TaxonomyActivity` con lo stesso identifier, e restituisce quanti ne ha
+     * cambiati. Un termine gia' uguale non si riscrive e non si conta, cosi'
+     * il numero scende a zero quando non c'e' nulla da riallineare.
+     *
+     * Esiste separato da `install()` perche' chi lo chiama gira a ogni import,
+     * anche quello orario: `install()` chiama `enableForExistingApps()`, che
+     * fa `syncTaxonomiesForModel` su ogni app, e rifarlo ogni ora riscrive i
+     * legami tassonomia-app di tutte le app senza che sia cambiato nulla.
+     * Qui non si crea la famiglia, non si tocca `sort_order`, non si toccano
+     * le app. Se la famiglia non esiste, torna 0.
+     *
+     * Se la `TaxonomyActivity` non esiste piu', `activityName()` ricade
+     * sull'identifier: un nome corretto a mano sul termine viene sovrascritto
+     * con l'identifier. E' lo stesso comportamento di `install()`.
+     */
+    public function realignNames(): int
+    {
+        $identifier = $this->taxonomyIdentifier();
+
+        $family = TaxonomyTerm::query()
+            ->where('identifier', $identifier)
+            ->whereNull('parent_id')
+            ->first();
+
+        if ($family === null) {
+            return 0;
+        }
+
+        $changed = 0;
+
+        foreach (app(ApplicationSchema::class)->activities() as $suffix) {
+            $child = TaxonomyTerm::query()
+                ->where('identifier', "{$identifier}-{$suffix}")
+                ->where('parent_id', $family->id)
+                ->first();
+
+            if ($child === null) {
+                continue;
+            }
+
+            $name = $this->activityName($suffix);
+
+            if ($child->getTranslations('name') == $name) {
+                continue;
+            }
+
+            $child->name = $name;
+            $child->save();
+            $changed++;
+        }
+
+        return $changed;
+    }
+
+    /**
      * Le traduzioni del nome dell'attivita' con questo identifier, copiate
      * cosi' come sono (tutte le lingue); se a database non c'e', l'identifier
      * stesso. Si legge `getTranslations()` e non `->name`: con

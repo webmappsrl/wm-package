@@ -35,7 +35,7 @@ solo se qualcuno ce la aggiunge.
 ## Perché così
 
 - **I nomi dei termini si copiano dalle entità già presenti sullo shard, non si scrivono nel package**
-  (oc:9038): in forestas le attività non si chiamano come il loro identifier — `hiking` è «Alte vie» —
+  (oc:9038): in forestas le attività non si chiamano come il loro identifier — `hiking` è «Escursionismo» —
   e nomi fissi nel package darebbero alla stessa cosa due nomi diversi nella stessa pagina.
 - **La cardinalità di una famiglia a scelta singola è una convenzione dell'applicazione, non un
   vincolo del database** (oc:8989): l'indice unique del pivot, documentato in
