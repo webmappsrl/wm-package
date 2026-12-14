@@ -18,6 +18,8 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.2"
+          # Fissata: vedi run-tests.yml.
+          tools: composer:2.11.3
           coverage: none
 
       - name: Configure composer before install
