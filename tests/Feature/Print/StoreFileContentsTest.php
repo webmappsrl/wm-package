@@ -64,11 +64,34 @@ it('gives the stored file the download name in Content-Disposition, only when th
     Storage::set('wmfe', $disk);
     config(['wm-package.shard_name' => 'testshard']);
 
+    config(['filesystems.disks.wmfe.visibility' => 'public']);
+
     (new StorageService)->storeFileContents(printUnsavedTrack(7, 3), 'print-it', 'pdf', '%PDF', 'oliena-monte-corrasi');
     (new StorageService)->storeFileContents(printUnsavedTrack(7, 3), 'print-it', 'pdf', '%PDF');
 
     expect($put[0])->toBe(['visibility' => 'public', 'ContentDisposition' => 'inline; filename=oliena-monte-corrasi.pdf'])
         ->and($put[1])->toBe(['visibility' => 'public']);
+});
+
+it('does not ask for a visibility when the disk declares none, so a bucket without ACLs accepts the write', function () {
+    $put = [];
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('put')->twice()->andReturnUsing(function ($path, $contents, $options) use (&$put) {
+        $put[] = $options;
+
+        return true;
+    });
+    $disk->shouldReceive('move')->twice()->andReturn(true);
+    $disk->shouldReceive('url')->twice()->andReturn('https://wmfe.test/x.pdf');
+    Storage::set('wmfe', $disk);
+    config(['wm-package.shard_name' => 'testshard']);
+    config(['filesystems.disks.wmfe.visibility' => null]);
+
+    (new StorageService)->storeFileContents(printUnsavedTrack(7, 3), 'print-it', 'pdf', '%PDF', 'oliena-monte-corrasi');
+    (new StorageService)->storeFileContents(printUnsavedTrack(7, 3), 'print-it', 'pdf', '%PDF');
+
+    expect($put[0])->toBe(['ContentDisposition' => 'inline; filename=oliena-monte-corrasi.pdf'])
+        ->and($put[1])->toBe([]);
 });
 
 it('builds an inline Content-Disposition with a header-safe name, or none for an empty name', function () {

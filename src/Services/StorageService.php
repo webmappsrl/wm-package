@@ -228,7 +228,7 @@ class StorageService extends BaseService
         }
 
         // Store file using put() to ensure path is created
-        $disk->put($path, file_get_contents($file->getRealPath()), 'public');
+        $disk->put($path, file_get_contents($file->getRealPath()), $this->remoteWriteOptions());
 
         // Return direct S3 URL (filename is last segment: accessibility.pdf)
         return $disk->url($path);
@@ -251,7 +251,7 @@ class StorageService extends BaseService
         // Il nome con cui il file si scarica sta nell'intestazione dell'oggetto, non nella chiave: la
         // chiave resta stabile anche se il nome cambia. Lo spostamento su S3 è una copia che conserva
         // i metadati (MetadataDirective COPY di Flysystem).
-        $options = ['visibility' => 'public'];
+        $options = $this->remoteWriteOptions();
         $disposition = self::contentDisposition($downloadName, $ext);
         if ($disposition !== null) {
             $options['ContentDisposition'] = $disposition;
@@ -592,6 +592,24 @@ class StorageService extends BaseService
     private function getRemoteWfeDisk(): Filesystem
     {
         return $this->getDisk('wmfe');
+    }
+
+    /**
+     * Le opzioni con cui si scrive su wmfe.
+     *
+     * La visibilita' si chiede solo se il disco la dichiara. Un bucket S3 con «Bucket owner
+     * enforced» — il default dei bucket creati di recente — rifiuta le ACL con
+     * `AccessControlListNotSupported` e la scrittura fallisce del tutto: li' i file sono pubblici
+     * per la policy del bucket, non per l'ACL dell'oggetto. Uno shard che ha bisogno dell'ACL,
+     * per esempio su MinIO, la chiede con `AWS_VISIBILITY=public` nel proprio `.env`.
+     *
+     * @return array<string, string>
+     */
+    private function remoteWriteOptions(): array
+    {
+        $visibility = config('filesystems.disks.wmfe.visibility');
+
+        return is_string($visibility) && $visibility !== '' ? ['visibility' => $visibility] : [];
     }
 
     private function getLocalAppConfigDisk(): Filesystem
