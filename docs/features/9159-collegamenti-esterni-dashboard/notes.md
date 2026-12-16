@@ -5,14 +5,18 @@
 
 ## Modifiche ai requisiti
 
-### 2026-12-16 — l'intestazione della card diventa opzionale
-- **Chiede:** dev dello shard, che per la sua card non vuole nessun titolo
-- **Cosa si aggiunge a [R1](overview.md#r1):** non basta che il titolo si possa decidere; deve
-  potersi anche togliere. Titolo **assente** e titolo **vuoto** ora sono due cose diverse: il primo
-  fa ripiegare il componente su «API Links», come prima, il secondo non disegna nessuna
-  intestazione (`v-if` nel template). Un test in più tiene i due casi distinti.
-- **Perché conta per gli altri shard:** niente cambia per chi non passa il titolo, che è il caso di
-  tutte le card esistenti.
+### 2026-12-16 — il titolo si può anche togliere
+- **Requisito:** [R1](overview.md#r1)
+- **Effetto:** modificato
+- **Decide:** dev dello shard, che per la sua card non vuole nessun titolo
+- **Testo nuovo:**
+  > Chi monta la card generica le dà un titolo e un elenco di collegamenti, e la card mostra
+  > quelli: il titolo non è più deciso dal componente. Un titolo vuoto non disegna nessuna
+  > intestazione; un titolo assente fa ripiegare il componente su «API Links».
+
+  Non basta che il titolo si possa decidere: deve potersi anche togliere. Titolo assente e titolo
+  vuoto diventano due casi distinti, con l'intestazione disegnata solo quando c'è (`v-if`). Per chi
+  il titolo non lo passa — tutte le card esistenti — non cambia niente.
 
 ## Divergenze dal piano, task per task
 
