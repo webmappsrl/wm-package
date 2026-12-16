@@ -76,6 +76,26 @@ mano con lo stesso identifier (oc:8486).
 - Altri campi json delle tracce sono ancora copiati grezzi nel mapping, e non sono verificati:
   vedi `config/wm-geohub-import.php`.
 
+### Import GeoHub: campi vuoti presi dai dati collegati (oc:8680)
+
+- Su Geohub un POI o una traccia con `out_source_feature_id` mostra, per alcuni campi vuoti, il
+  valore dei `tags` della riga di `out_source_features` collegata (`EcPoi::setOutSourceValue()`,
+  `EcTrack::setOutSourceValue()`): il campo salvato resta vuoto, il testo si calcola a ogni lettura.
+  L'import lo fa una volta sola, in `GeohubImportService::fetchData()` tramite
+  `applyOutSourceFallback()`, e salva in `properties` il valore preso dai `tags`.
+- Si accende per entità con la chiave `out_source_fallback` del mapping in
+  `config/wm-geohub-import.php`: su `ec_poi` `description` ed `excerpt`, su `ec_track` anche `from`
+  e `to`, con `strip_tags` sull'excerpt preso dai `tags` come fa Geohub nelle tracce. Le altre
+  entità che passano da `fetchData()` (app, layer, media, UGC, tassonomie) non hanno la chiave e
+  non cambiano.
+- «Vuoto» è la regola di Geohub (`isReallyEmpty()`): null, stringa vuota, array vuoto, oppure
+  array la cui **prima** lingua è vuota; in quel caso il campo si sostituisce per intero, anche se
+  altre lingue avevano un testo. Il controllo si fa sul dato grezzo, prima di
+  `DataTransformer::jsonToArray()`, che toglie le lingue vuote e farebbe risultare pieno
+  `{"it":"","en":"Hello"}`.
+- Un valore preso dai `tags` non si distingue più, su Maphub, da uno salvato su Geohub; se i `tags`
+  cambiano su Geohub, Maphub li riceve solo con un nuovo import.
+
 ### Import GeoHub: cosa resta degli observer (oc:8677)
 
 L'import salva con `persistQuietly()`, senza eventi Eloquent. Della logica degli observer applica
@@ -147,6 +167,11 @@ minimale. `EcTrackRowProcessor` non è affetto, non usa `setTranslation` per il 
 
 ## Come ci siamo arrivati
 
+- **Tutti i campi che Geohub ricava dai `tags`** (oc:8680, non fatto): sulle tracce Geohub ne
+  ricava 18 (anche `distance`, `ascent`, `ref`, `cai_scale`, `difficulty`, `related_url`…). Il
+  ticket chiedeva solo testo breve, descrizione, partenza e arrivo, e la dev ha tenuto quei 4; gli
+  altri restano un possibile ticket a parte. Allo stesso modo Geohub toglie l'HTML da **ogni**
+  excerpt di traccia, l'import solo da quello preso dai `tags`.
 - **Due copie della logica di `related_url`** (oc:8679, superata): nel primo ciclo
   `DataTransformer::relatedUrlToArray` copiava `EcPoiRowProcessor::normalizeRelatedUrlToAssoc`, con
   un commento incrociato, per non toccare l'import Excel. La review dell'overview l'ha scartata:

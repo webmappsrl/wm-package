@@ -102,3 +102,4 @@ Tutti in wm-package:
 - `tests/Concerns/SimulatesGeohubOutSourceSchema.php` — tabella `out_source_features` simulata
 - `tests/Feature/Import/GeohubImportOutSourceFallbackTest.php` — test di [R1](#r1)–[R4](#r4)
 - `docs/features/8680-…/` — overview, piano, note
+- `docs/knowledge/import-geohub-e-taxonomy.md` — sezione sui campi vuoti presi dai dati collegati
