@@ -1,5 +1,5 @@
 > Ticket: oc:8678
-> Stato: approvato il 2026-12-16
+> Stato: seguito, con 2 divergenze annotate in notes.md
 
 # Piano — L'import da Geohub non porta le immagini dei POI
 

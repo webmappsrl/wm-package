@@ -93,7 +93,7 @@ questo file, perché vanno lette sempre.
 | Argomento | Cosa copre | Pagina |
 |---|---|---|
 | Analytics PostHog | filtro shard, coerenza KPI/classifica, limiti di HogQL | [docs/knowledge/analytics-posthog.md](docs/knowledge/analytics-posthog.md) |
-| Import GeoHub, OSM e tassonomie | le tre sorgenti, identifier, pivot, transazioni | [docs/knowledge/import-geohub-e-taxonomy.md](docs/knowledge/import-geohub-e-taxonomy.md) |
+| Import GeoHub, OSM e tassonomie | le tre sorgenti, identifier, campi JSON, quali media arrivano, pivot, transazioni | [docs/knowledge/import-geohub-e-taxonomy.md](docs/knowledge/import-geohub-e-taxonomy.md) |
 | Campi Flexible e Translatable | `config_home`/`config_detail`, embed nel WYSIWYG | [docs/knowledge/campi-flexible-e-translatable.md](docs/knowledge/campi-flexible-e-translatable.md) |
 | Autorizzazione e ruoli | policy, super-admin, impersonation, throttle login | [docs/knowledge/autorizzazione-e-ruoli.md](docs/knowledge/autorizzazione-e-ruoli.md) |
 | App e `config.json` | theme, story share, preferiti, asset, filtro dei tipi di POI, immagine delle tassonomie nei caroselli della home e layout generati per famiglia | [docs/knowledge/configurazione-app-e-config-json.md](docs/knowledge/configurazione-app-e-config-json.md) |

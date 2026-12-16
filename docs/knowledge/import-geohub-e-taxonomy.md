@@ -88,6 +88,30 @@ recupera a fine batch (vedi `dispatchAfterEcImportBatch()`). Le colonne dell'app
 `track_searchables` e le altre in comune con Geohub) le copia `ImportAppJob::transformData()` per
 nome di colonna, senza passare dal mapping `fields` del config.
 
+### Import GeoHub: quali media arrivano (oc:8678)
+
+- Con la dipendenza `ec_media`, `GeohubImportService::getEcMediaIdsForApp()` sceglie copertina
+  (`feature_image`) e galleria (`ec_media_ec_track`) delle tracce dell'utente dell'app o nei suoi
+  layer, e copertina (`ec_pois.feature_image`) e galleria (`ec_media_ec_poi`) dei POI con lo stesso
+  `user_id` con cui `ImportAppJob` sceglie i POI da importare. Fino a oc:8678 i POI non c'erano:
+  arrivavano solo le loro immagini usate anche da una traccia.
+- Restano fuori dalla selezione i media dei layer (`ec_media_layer`) e la galleria delle tracce
+  senza copertina, perché `getTrackIdsFromMediaIds()` trova le tracce partendo dalle copertine. Un
+  media selezionato per un'altra via si collega comunque anche ai layer.
+- Lo scoping delle tassonomie (`getUsedTaxonomyGeohubIdsForApp()`, oc:8094) riusa la stessa
+  selezione: un'app porta anche le tassonomie agganciate ai media dei suoi POI.
+- Un media si collega a ogni modello locale con lo stesso `properties->geohub_id`
+  (`EcMediaImportService::findEcMediaRelatedModels()`); se non ne trova nessuno il job registra
+  «No related model found for EC Media» e risulta completato. Succede quando il batch dei media
+  gira prima di quello dei POI (vedi «Ordine e transazioni») e quando un consumer importa
+  `ec_media` senza `ec_poi` (per esempio lo script `01-import-app-from-geohub.sh` di osm2cai2, che
+  sta fuori da questo repo).
+- Per dare le immagini a POI già importati si rilancia solo
+  `wm:import-from-geohub app <id> --dependencies=ec_media`: un media con lo stesso `geohub_id` già
+  presente sul modello si aggiorna, non si duplica. Una copertina che è anche in galleria su Geohub
+  diventa un solo media locale, con `order_column = 0`. Per la galleria l'import non imposta un
+  ordine: solo la copertina ha `order_column = 0`.
+
 ### Import da OSM
 
 - L'Action `ImportEcPoiFromOsm` è registrata di default in `EcPoi::actions()` con `canSee` **e**

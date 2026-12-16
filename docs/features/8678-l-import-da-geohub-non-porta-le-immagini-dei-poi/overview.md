@@ -1,5 +1,5 @@
 > Ticket: oc:8678
-> Stato: approvata il 2026-12-16
+> Stato: chiusa il 2026-12-16 · approvata il 2026-12-16
 
 # L'import da Geohub non porta le immagini dei POI
 
@@ -50,15 +50,23 @@ di spiegare.
 - <a id="r1"></a>**R1** — Importando un'app, fra i media selezionati ci sono la copertina e le
   immagini della galleria di ogni POI che l'import porta con l'app (gli `ec_pois` con `user_id`
   dell'utente dell'app).
+  - Verifica: [GeohubImportServiceEcMediaIdsForAppTest.php](../../../tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php) › `test_cover_and_gallery_of_the_app_pois_are_selected`
 - <a id="r2"></a>**R2** — I media dei POI sono selezionati anche quando nessuna traccia dell'app ha
   una copertina.
+  - Verifica: [GeohubImportServiceEcMediaIdsForAppTest.php](../../../tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php) › `test_poi_media_are_selected_when_no_track_has_a_cover`
 - <a id="r3"></a>**R3** — I media selezionati per le tracce restano gli stessi di prima.
+  - Verifica: [GeohubImportServiceEcMediaIdsForAppTest.php](../../../tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php) › `test_track_media_are_still_selected`
 - <a id="r4"></a>**R4** — Un nuovo import con `--dependencies=ec_media` su un'app già importata
   collega ai POI copertina e galleria che mancavano, senza duplicare i media già presenti.
+  - Verifica: a mano — agente su richiesta della dev, 2026-12-16: import in locale dell'app 28 su
+    POI già importati senza immagini, poi `--dependencies=ec_media` rilanciato senza doppioni; esito
+    e query in [notes.md](notes.md#task-5--prova-in-locale-fa-il-dev)
 - <a id="r5"></a>**R5** — Dopo il nuovo import dell'app 28 su maphub dev, ogni POI ha come
   copertina la stessa immagine di Geohub e, in galleria, tutte le immagini che ha su Geohub; l'ordine
   della galleria non si confronta, perché neanche Geohub ne ha uno. Lo lancia e lo verifica Rubens,
   con il comando scritto nelle note dev del ticket.
+  - Verifica: a mano — Rubens, su maphub dev dopo merge, bump e deploy: da eseguire, comando e
+    controlli nelle note dev del ticket oc:8678
 
 ## Rischi
 
@@ -67,15 +75,25 @@ di spiegare.
   suo POI esista. In quel caso `findEcMediaRelatedModels()` scrive solo un warning e il collegamento
   salta, mentre il job risulta riuscito. Non si corregge qui. Mitigazione: su un'app già importata,
   come l'app 28, il nuovo import si fa con `--dependencies=ec_media`, quando i POI esistono già.
+  Resta aperto: è nella pagina di conoscenza
+  [import-geohub-e-taxonomy.md](../../knowledge/import-geohub-e-taxonomy.md).
 - **Errori a vuoto su osm2cai2.** wm-package è montato anche da osm2cai2, e lo script
   `01-import-app-from-geohub.sh` di osm2cai2 importa `ec_media` senza `ec_poi`: dopo la correzione
   selezionerà anche i media dei POI, che non trovano nessun modello. Non salvano nulla, ma ognuno
   scrive un errore «No related model found for EC Media» nel log dei job falliti, dove può
-  nascondere gli errori veri dei media delle tracce. La selezione non dipende dalla presenza di `ec_poi` fra le dipendenze, perché altrimenti il nuovo
-  import con solo `ec_media` non funzionerebbe.
+  nascondere gli errori veri dei media delle tracce. La selezione non dipende dalla presenza di
+  `ec_poi` fra le dipendenze, perché altrimenti il nuovo import con solo `ec_media` non
+  funzionerebbe. Resta aperto: è nella pagina di conoscenza
+  [import-geohub-e-taxonomy.md](../../knowledge/import-geohub-e-taxonomy.md).
+- **Tassonomie in più nell'import.** `getUsedTaxonomyGeohubIdsForApp()` (lo scoping delle
+  tassonomie di oc:8094) riusa `getEcMediaIdsForApp()`: l'import di un'app porta ora anche le
+  tassonomie agganciate ai media dei suoi POI. Sul Geohub locale riguarda 7 media di 2 utenti e 6
+  temi, per l'app 28 nessuno. È coerente con lo scopo di oc:8094; resta come comportamento
+  descritto nella pagina di conoscenza.
 - **Copertine che potrebbero mancare ancora.** La differenza fra 116 e 95 copertine non è spiegata.
   Se dopo il nuovo import su dev mancano ancora copertine, la causa è un'altra e va aperto un
-  ticket con quei numeri.
+  ticket con quei numeri. Resta aperto fino alla verifica di [R5](#r5): è nelle note dev del
+  ticket oc:8678.
 
 ## Out of scope
 
@@ -88,6 +106,11 @@ di spiegare.
 
 ## Moduli toccati
 
-- `wm-package`: `src/Services/Import/GeohubImportService.php` (`getEcMediaIdsForApp()`), un test
-  nuovo in `tests/Feature/`.
+- `wm-package`:
+  - `src/Services/Import/GeohubImportService.php` (`getEcMediaIdsForApp()`);
+  - `src/Jobs/Import/ImportAppJob.php` (solo un commento);
+  - `tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php` (nuovo);
+  - `tests/Concerns/SimulatesGeohubMediaSchema.php`;
+  - `phpunit.xml.dist`;
+  - `docs/features/8678-l-import-da-geohub-non-porta-le-immagini-dei-poi/`.
 - `maphub`: solo il bump del submodule, dopo il merge in wm-package.
