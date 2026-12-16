@@ -38,6 +38,7 @@
       <exclude>tests/Feature/GeohubImportServiceUsedTaxonomyGeohubIdsForAppTest.php</exclude>
       <exclude>tests/Feature/ImpersonationHttpTest.php</exclude>
       <exclude>tests/Feature/Import/GeohubImportNameInPropertiesTest.php</exclude>
+      <exclude>tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php</exclude>
       <exclude>tests/Feature/Import/ImportAppJobPoisGeojsonRebuildTest.php</exclude>
       <exclude>tests/Feature/Import/ImportUgcMediaJobTest.php</exclude>
       <exclude>tests/Feature/Import/ImportUgcPoiJobTest.php</exclude>
@@ -143,6 +144,7 @@
       <file>tests/Feature/GeohubImportServiceUsedTaxonomyGeohubIdsForAppTest.php</file>
       <file>tests/Feature/ImpersonationHttpTest.php</file>
       <file>tests/Feature/Import/GeohubImportNameInPropertiesTest.php</file>
+      <file>tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php</file>
       <file>tests/Feature/Import/ImportAppJobPoisGeojsonRebuildTest.php</file>
       <file>tests/Feature/Import/ImportUgcMediaJobTest.php</file>
       <file>tests/Feature/Import/ImportUgcPoiJobTest.php</file>
