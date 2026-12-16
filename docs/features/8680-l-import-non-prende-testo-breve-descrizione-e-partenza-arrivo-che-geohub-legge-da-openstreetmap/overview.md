@@ -56,7 +56,7 @@ fonti: per questa app le descrizioni dei POI sembrano venire da un sito WordPres
   collegati hanno quel campo, su Maphub `properties` contiene il valore dei `tags`. Sull'`excerpt`
   preso dai `tags` i tag HTML sono tolti in ogni lingua, come fa Geohub sulle tracce
   (`EcTrack.php:305`); sui POI no, come su Geohub.
-  - Verifica: [GeohubImportOutSourceFallbackTest.php](../../../tests/Feature/Import/GeohubImportOutSourceFallbackTest.php) › `test_fills_the_track_excerpt_description_from_and_to_from_the_out_source_tags_when_empty`, `test_strips_html_from_the_track_excerpt_taken_from_the_tags`, `test_the_track_excerpt_taken_from_the_tags_reaches_properties_through_the_transformer`
+  - Verifica: [GeohubImportOutSourceFallbackTest.php](../../../tests/Feature/Import/GeohubImportOutSourceFallbackTest.php) › `test_fills_the_track_excerpt_description_from_and_to_from_the_out_source_tags_when_empty`, `test_fetch_data_applies_the_fallback_to_a_geohub_track`, `test_strips_html_from_the_track_excerpt_taken_from_the_tags`, `test_the_track_excerpt_taken_from_the_tags_reaches_properties_through_the_transformer`
   - Verifica: a mano — agente su richiesta della dev, 2026-12-16: import locale della traccia Geohub 31722 dalla copia del database Geohub ([notes.md](notes.md#2026-12-16--prova-a-mano-in-locale-task-6))
 - <a id="r3"></a>**R3** — Un campo è vuoto con la stessa regola di Geohub: null, stringa vuota,
   array vuoto, oppure array la cui prima lingua è vuota. In quel caso il campo viene sostituito per
@@ -70,8 +70,10 @@ fonti: per questa app le descrizioni dei POI sembrano venire da un sito WordPres
 ## Rischi
 
 Superati: il controllo del vuoto si fa sul dato grezzo, prima di `DataTransformer::jsonToArray()`
-([R3](#r3), test sulla prima lingua vuota); lo schema simulato dei test è stato confrontato con
-quello vero nella prova a mano.
+([R3](#r3), test sulla prima lingua vuota). Lo schema simulato dei test non è stato confrontato
+colonna per colonna con quello vero: la prova a mano ha però letto la tabella vera
+`out_source_features` di Geohub, con `tags` salvato come stringa JSON per lingua, la stessa forma
+che simula il trait, e il ripiego ha funzionato.
 
 Ancora aperti, spostati nelle note dev del ticket oc:8680 per chi lancerà il reimport:
 

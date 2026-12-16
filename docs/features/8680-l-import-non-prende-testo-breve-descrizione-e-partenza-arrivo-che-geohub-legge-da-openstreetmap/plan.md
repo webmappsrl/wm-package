@@ -1,5 +1,5 @@
 > Ticket: oc:8680
-> Stato: seguito senza divergenze
+> Stato: seguito, con 3 divergenze annotate in notes.md
 
 # Piano — L'import non prende testo breve, descrizione e partenza/arrivo che Geohub legge da OpenStreetMap
 
@@ -77,6 +77,8 @@ Il trait espone un helper `insertOutSourceFeature(array|string $tags): int` che 
 
 ## Task 3 — Test, scritti prima dell'implementazione
 
+> ⚠️ L'implementazione ha deviato da questo task: [notes.md](notes.md#task-3--test-scritti-prima-dellimplementazione)
+
 Nuovo file `wm-package/tests/Feature/Import/GeohubImportOutSourceFallbackTest.php`, con
 `DatabaseTransactions`, `SharesGeohubConnectionWithLocal` e il trait del Task 2. Ogni test chiama
 il metodo pubblico `GeohubImportService::applyOutSourceFallback(array $data, string $modelKey)` con
@@ -142,6 +144,8 @@ I test del Task 3 devono passare.
 
 ## Task 5 — Controlli
 
+> ⚠️ L'implementazione ha deviato da questo task: [notes.md](notes.md#task-5--controlli)
+
 ```bash
 docker exec -it php-maphub bash -c "cd wm-package && vendor/bin/pest tests/Feature/Import/"
 docker exec -it php-maphub bash -c "cd wm-package && vendor/bin/phpstan analyse"
@@ -151,6 +155,8 @@ docker exec -it php-maphub bash -c "cd wm-package && vendor/bin/pint src/Service
 Pint solo sui file del lavoro: `composer format` riformatta tutto il repo.
 
 ## Task 6 — Prova a mano in locale (la fa la dev)
+
+> ⚠️ L'implementazione ha deviato da questo task: [notes.md](notes.md#task-6--prova-a-mano-in-locale-la-fa-la-dev)
 
 Verifica di [R1](overview.md#r1) e [R2](overview.md#r2) su elementi veri. Serve che la connessione
 `geohub` dello shard locale punti alla copia del database Geohub (come per la prova di oc:8678).

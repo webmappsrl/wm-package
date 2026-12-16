@@ -9,7 +9,27 @@ Nessuna.
 
 ## Divergenze dal piano, task per task
 
-Nessuna.
+### Task 3 — Test, scritti prima dell'implementazione
+- Il test usa `Tests\TestCase` dello shard, come gli altri test dell'import con
+  `SharesGeohubConnectionWithLocal`: per la regola di `.claude/rules/test.md` è stato aggiunto agli
+  `<exclude>` di `phpunit.xml.dist`, che il piano non prevedeva. Conseguenza: il test non gira nella
+  CI del package né in quella di maphub, che lancia solo i propri `tests/`; si lancia a mano dallo
+  shard. È lo stesso stato degli altri test esclusi.
+- Dopo la review formale (2026-12-16) è stato aggiunto un tredicesimo test,
+  `test_fetch_data_applies_the_fallback_to_a_geohub_track`: i 12 del piano chiamano
+  `applyOutSourceFallback()` direttamente, e nessun test passava da `fetchData()` (grep su
+  `wm-package/tests`: le sole chiamate a `fetchData` sono mock in `ImportUgcTrackJobTest` e
+  `ImportUgcMediaJobTest`). Prova che il test copre il collegamento: tolta la chiamata in
+  `fetchData()`, il test fallisce (1 failed); ripristinata, passa.
+
+### Task 5 — Controlli
+PHPStan è stato lanciato da maphub sul solo `GeohubImportService.php`, non su tutto il package
+(`composer analyse`): il package non ha `vendor/` in locale, e il file è l'unico con codice di
+produzione toccato. Gli esiti sono in «Decisioni».
+
+### Task 6 — Prova a mano in locale (la fa la dev)
+La prova l'ha lanciata l'agente, su richiesta esplicita della dev («lanciali tu»), non la dev.
+L'esito è in «Decisioni».
 
 ## Bug trovati
 

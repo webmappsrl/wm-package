@@ -7,8 +7,12 @@ namespace Wm\WmPackage\Tests\Feature\Import;
 require_once __DIR__.'/../../Concerns/SharesGeohubConnectionWithLocal.php';
 require_once __DIR__.'/../../Concerns/SimulatesGeohubOutSourceSchema.php';
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
+use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Services\Import\GeohubImportService;
 use Wm\WmPackage\Tests\Concerns\SharesGeohubConnectionWithLocal;
 use Wm\WmPackage\Tests\Concerns\SimulatesGeohubOutSourceSchema;
@@ -190,6 +194,55 @@ class GeohubImportOutSourceFallbackTest extends TestCase
         $row = ['id' => 1, 'out_source_feature_id' => $osfId, 'excerpt' => null];
 
         $this->assertSame($row, $this->service->applyOutSourceFallback($row, 'ugc_poi'));
+    }
+
+    /**
+     * Il collegamento con l'import vero: fetchData() su ec_tracks applica il ripiego. Gli altri test
+     * chiamano applyOutSourceFallback() direttamente, e resterebbero verdi anche se la chiamata in
+     * fetchData() sparisse.
+     */
+    public function test_fetch_data_applies_the_fallback_to_a_geohub_track(): void
+    {
+        $this->addGeohubTrackColumns();
+        $outSourceFeatureId = $this->insertOutSourceFeature([
+            'excerpt' => ['it' => '<p>Testo breve</p>'],
+            'from' => 'San Lorenzo a Vaccoli',
+            'to' => 'Lucca',
+        ]);
+        $app = App::factory()->createQuietly();
+        $trackId = DB::table('ec_tracks')->insertGetId([
+            'name' => json_encode(['it' => 'Traccia Geohub']),
+            'properties' => json_encode([]),
+            'app_id' => $app->id,
+            'geometry' => DB::raw("ST_GeomFromText('LINESTRINGZ(11 44 0, 11.1 44.1 0)', 4326)"),
+            'excerpt' => '{"it":""}',
+            'from' => null,
+            'to' => null,
+            'out_source_feature_id' => $outSourceFeatureId,
+        ]);
+
+        $data = $this->service->fetchData($trackId, 'ec_tracks');
+
+        $this->assertSame(['it' => 'Testo breve'], $data['excerpt']);
+        $this->assertSame('San Lorenzo a Vaccoli', $data['from']);
+        $this->assertSame('Lucca', $data['to']);
+    }
+
+    /**
+     * Le colonne di Geohub che la tabella ec_tracks locale non ha; si aggiungono dentro la
+     * transazione del test, che DatabaseTransactions annulla alla fine.
+     */
+    private function addGeohubTrackColumns(): void
+    {
+        foreach (['excerpt', 'description', 'from', 'to', 'out_source_feature_id'] as $column) {
+            if (! Schema::hasColumn('ec_tracks', $column)) {
+                Schema::table('ec_tracks', function (Blueprint $table) use ($column) {
+                    $column === 'out_source_feature_id'
+                        ? $table->unsignedBigInteger($column)->nullable()
+                        : $table->text($column)->nullable();
+                });
+            }
+        }
     }
 
     public function test_the_track_excerpt_taken_from_the_tags_reaches_properties_through_the_transformer(): void
