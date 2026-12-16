@@ -165,7 +165,17 @@ riscritti.
 
 **Rotazione.** Con `spatie/image` precedente alla 3.9.10 l'Exif di quelle foto non viene letto, e
 quindi non c'è la rotazione automatica. Dalla 3.9.10 in poi (richiede PHP `^8.4`) l'Exif si
-recupera. (oc:9141)
+recupera.
+
+**Limiti della correzione.**
+
+- Il warning si riconosce dall'inizio del messaggio: se libmagic cambia testo, la conversion torna a
+  fallire come prima della correzione, non con un errore nuovo.
+- Uno shard che registra nel container un suo `FileManipulator` sostituisce quello del package e
+  perde la correzione.
+- La classe sovrascrive `FileManipulator::performConversions()` di medialibrary 11.21.0: una 11.x
+  che ne cambiasse la firma darebbe un errore fatale al primo `composer update`, e la CI del
+  package, che risolve l'ultima 11.x, è il primo posto dove si vedrebbe. (oc:9141)
 
 ### Altro
 

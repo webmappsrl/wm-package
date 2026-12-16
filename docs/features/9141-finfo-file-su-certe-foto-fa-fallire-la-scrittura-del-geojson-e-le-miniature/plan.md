@@ -1,5 +1,5 @@
 > Ticket: oc:9141
-> Stato: approvato il 2026-12-16
+> Stato: seguito, con 2 divergenze annotate in notes.md
 
 # Conversion tolleranti al warning di finfo — piano di implementazione (wm-package)
 

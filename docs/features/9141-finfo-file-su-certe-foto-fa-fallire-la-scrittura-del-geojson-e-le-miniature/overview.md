@@ -1,12 +1,12 @@
 > Ticket: oc:9141
-> Stato: approvata il 2026-12-16
+> Stato: chiusa il 2026-12-16 · approvata il 2026-12-16
 
 # finfo_file() su certe foto fa fallire la scrittura del GeoJSON e le miniature
 
 ## Cosa cambia
 
 Le conversion di una foto JPEG il cui Exif fa fallire libmagic vanno a termine su ogni shard,
-qualunque versione di `spatie/image` abbia risolto Composer. Oggi falliscono con un
+qualunque versione di `spatie/image` abbia risolto Composer. Prima di questo lavoro fallivano con un
 `ErrorException` e la foto resta senza nessuna miniatura.
 
 La parte del ticket sul GeoJSON delle tracce è solo nello shard forestas e non tocca il package.
@@ -42,40 +42,34 @@ package dichiara `"php": ">8.1"` e ha consumer su PHP più vecchi: imporre la ve
 
 - <a id="r1"></a>**R1** — Una foto JPEG il cui Exif fa fallire libmagic ottiene tutte le sue
   conversion, sia con `spatie/image` anteriore alla 3.9.10 sia con una successiva.
+  - Verifica: [FinfoTolerantConversionsTest.php](../../../tests/Feature/Media/FinfoTolerantConversionsTest.php) › `generates every conversion of a photo whose exif breaks libmagic`
 - <a id="r2"></a>**R2** — Solo quel warning viene ignorato, riconosciuto dal livello `E_WARNING` e
   dall'inizio del messaggio `finfo_file(): Failed identify data`. Ogni altro warning o errore
   durante le conversion viene inoltrato al gestore che c'era prima, quello di Laravel, e arriva
   come oggi: un warning diverso diventa ancora `ErrorException` e fa fallire la conversion.
+  - Verifica: [FinfoTolerantConversionsTest.php](../../../tests/Feature/Media/FinfoTolerantConversionsTest.php) › `forwards other warnings to laravel`
 - <a id="r3"></a>**R3** — Il gestore degli errori di PHP torna quello di prima al termine delle
   conversion, anche quando una conversion lancia un'eccezione.
+  - Verifica: [FinfoTolerantConversionsTest.php](../../../tests/Feature/Media/FinfoTolerantConversionsTest.php) › `restores the previous error handler when a conversion throws`
 - <a id="r4"></a>**R4** — La correzione vale per le conversion in coda (`PerformConversionsJob`) e
   per quelle sincrone (observer, `Filesystem`, comandi di medialibrary). Le responsive images
   (`GenerateResponsiveImagesJob`) ne restano fuori: né il package né forestas le usano.
+  - Verifica: [FinfoTolerantConversionsTest.php](../../../tests/Feature/Media/FinfoTolerantConversionsTest.php) › `tolerates the warning in synchronous conversions`
 - <a id="r5"></a>**R5** — Il package non aggiunge requisiti a `composer.json` e resta compatibile
   con PHP `>8.1`.
+  - Verifica: [composer.json](../../../composer.json) › `"php": ">8.1"`
 - <a id="r6"></a>**R6** — La pagina di conoscenza sui media spiega a uno shard come riconoscere le
   foto colpite prima della correzione, come trovarne gli id e come rigenerarle.
+  - Verifica: [media-e-avatar.md](../../knowledge/media-e-avatar.md) › `Foto che non generano le miniature (finfo)`
 
 ## Rischi
 
-- **Con `spatie/image` anteriore alla 3.9.10 quelle foto perdono la rotazione automatica**: una
-  foto di questo tipo scattata in verticale avrebbe miniature coricate. È lo stesso comportamento
-  che `spatie/image` ha già quando finfo restituisce `false`; gli shard su PHP 8.4 lo evitano
-  aggiornando `spatie/image`.
-- **Il filtro sul messaggio del warning dipende dal testo di libmagic**: se cambia, il warning
-  torna a far fallire la conversion, cioè il comportamento di oggi, non un errore nuovo.
-- **Uno shard che registra un suo `FileManipulator` nel container** sostituisce quello del
-  package e perde la correzione. Forestas non lo fa; gli altri shard non sono stati verificati.
-- **La sottoclasse dipende dalla firma di `FileManipulator::performConversions()`** di
-  medialibrary 11.21.0: una versione 11.x che la cambiasse (il vincolo `^11.12` lo permette)
-  manderebbe in errore fatale ogni shard al primo `composer update`. Rischio accettato: job e
-  `Filesystem` chiedono proprio quella classe, e non c'è un punto di estensione diverso. La CI
-  del package, che risolve l'ultima 11.x, è il primo posto dove si vedrebbe.
-- **Il test può non provare niente**: con `spatie/image` dalla 3.9.10 il warning non nasce più, e
-  la libmagic inclusa in PHP cambia con la versione. Il test provoca il warning da sé chiamando
-  `finfo_file()` sulla foto di prova dentro le conversion, e se in quell'ambiente il warning non
-  si riproduce viene saltato con il motivo scritto. Verificato: la libmagic 545 di PHP 8.4.27
-  (container e server di forestas) lo riproduce.
+Quelli rimasti aperti stanno nella pagina di conoscenza sui media, sezione «Foto che non generano
+le miniature (finfo)», ai punti «Rotazione» e «Limiti della correzione»: la rotazione persa con
+`spatie/image` anteriore alla 3.9.10, il filtro sul testo del messaggio, uno shard con un suo
+`FileManipulator`, la firma di `performConversions()`. Il rischio di un test che non prova niente
+è superato: con la riga di registrazione tolta i test falliscono su `GdDriver.php:592`, e dove
+libmagic non riproduce il warning vengono saltati con il motivo.
 
 ## Out of scope
 
@@ -87,9 +81,9 @@ package dichiara `"php": ">8.1"` e ha consumer su PHP più vecchi: imporre la ve
 
 ## Moduli toccati
 
-- `src/` — sottoclasse di `FileManipulator` con il filtro del warning
-- `src/WmPackageServiceProvider.php` — registrazione nel container
-- `tests/` — test di regressione con la foto di prova `exif-fileinfo-limit.jpg` presa dai test di
-  `spatie/image` (licenza MIT): conversion in coda e sincrona, warning diverso inoltrato,
-  gestore ripristinato
-- `docs/knowledge/media-e-avatar.md` — foto colpite e come rigenerarle
+- `src/Support/MediaLibrary/FinfoTolerantFileManipulator.php`
+- `src/WmPackageServiceProvider.php`
+- `tests/Feature/Media/FinfoTolerantConversionsTest.php`
+- `tests/fixtures/exif-fileinfo-limit.jpg`
+- `docs/knowledge/media-e-avatar.md`
+- `docs/features/9141-finfo-file-su-certe-foto-fa-fallire-la-scrittura-del-geojson-e-le-miniature/`
