@@ -126,6 +126,47 @@ Sentieri (`TrailRegistryService`). Cosa fa e non fa `copy()`, e come lo compensa
   dentro la closure; i file già copiati si cancellano fuori, perché il rollback annulla le righe ma
   non lo storage.
 
+### Foto che non generano le miniature (finfo)
+
+**Sintomo.** Una foto il cui Exif fa fallire libmagic resta senza miniature: il job
+`PerformConversionsJob` finisce in `failed_jobs` con un `ErrorException` che inizia con
+`finfo_file(): Failed identify data`. Su forestas il messaggio finisce con
+`name use count (50) exceeded`. Il media esiste e l'originale si apre, ma `generated_conversions`
+è vuoto. Se la foto è in una traccia o in un POI, il file su wmfe contiene comunque gli URL delle
+miniature, che rispondono 404.
+
+**Cosa fa la correzione.** `Wm\WmPackage\Support\MediaLibrary\FinfoTolerantFileManipulator` è
+registrata nel container al posto del `FileManipulator` di medialibrary. Durante le conversion
+ignora solo l'`E_WARNING` che inizia con `finfo_file(): Failed identify data`; ogni altro errore va
+al gestore precedente. Copre sia il job in coda (`PerformConversionsJob`) sia le conversion
+sincrone. Le responsive images non sono coperte.
+
+**Cosa non fa.** Le foto che erano già fallite restano senza conversion: vanno rigenerate a mano.
+
+**Trovare gli id.**
+
+- Dai `failed_jobs`: i payload dei `PerformConversionsJob` la cui exception contiene
+  `finfo_file(): Failed identify data` portano l'id del media.
+- Dalla tabella `media`: i media immagine con `generated_conversions` vuoto. Comprende anche le
+  foto appena caricate le cui conversion sono ancora in coda: guardare a coda vuota.
+
+**Rigenerare.**
+
+```bash
+php artisan media-library:regenerate --ids=<id,…> --force
+```
+
+In produzione `--force` serve: il comando chiede conferma, e lanciato senza terminale (per esempio
+da `ssh … docker exec`) prende la risposta di default e si annulla senza rigenerare niente.
+
+Gli URL delle miniature nei file di tracce e POI su wmfe non cambiano dopo la rigenerazione:
+medialibrary costruisce l'URL della conversion dal percorso del file, quindi quei file non vanno
+riscritti.
+
+**Rotazione.** Con `spatie/image` precedente alla 3.9.10 l'Exif di quelle foto non viene letto, e
+quindi non c'è la rotazione automatica. Dalla 3.9.10 in poi (richiede PHP `^8.4`) l'Exif si
+recupera. (oc:9141)
+
 ### Altro
 
 - Spatie `getMedia()` senza argomento legge la collection `default`: aggiungere una collection
