@@ -38,6 +38,7 @@
       <exclude>tests/Feature/GeohubImportServiceUsedTaxonomyGeohubIdsForAppTest.php</exclude>
       <exclude>tests/Feature/ImpersonationHttpTest.php</exclude>
       <exclude>tests/Feature/Import/GeohubImportNameInPropertiesTest.php</exclude>
+      <exclude>tests/Feature/Import/GeohubImportOutSourceFallbackTest.php</exclude>
       <exclude>tests/Feature/Import/ImportAppJobPoisGeojsonRebuildTest.php</exclude>
       <exclude>tests/Feature/Import/ImportUgcMediaJobTest.php</exclude>
       <exclude>tests/Feature/Import/ImportUgcPoiJobTest.php</exclude>

@@ -204,7 +204,107 @@ class GeohubImportService
             throw new \Exception("{$tableName} with ID {$entityId} not found in geohub");
         }
 
+        $modelKey = $this->getModelKeyForTable($tableName);
+        if ($modelKey !== null) {
+            $data = $this->applyOutSourceFallback($data, $modelKey);
+        }
+
         return $data;
+    }
+
+    /**
+     * Ripiego sui dati collegati di Geohub (oc:8680).
+     *
+     * Geohub, quando mostra un POI o una traccia con out_source_feature_id, sostituisce i campi
+     * "davvero vuoti" con il valore dei tags della riga di out_source_features collegata
+     * (EcPoi::setOutSourceValue(), EcTrack::setOutSourceValue()); sull'excerpt delle tracce toglie
+     * poi l'HTML (EcTrack::getJson()). Qui si fa lo stesso sul dato grezzo, prima dei transformer:
+     * DataTransformer::jsonToArray() toglie le lingue vuote, e dopo di lui {"it":"","en":"…"} non
+     * risulterebbe più vuoto, mentre per Geohub lo è.
+     *
+     * Si accende per entità con la chiave 'out_source_fallback' del mapping
+     * (config/wm-geohub-import.php): 'fields' sono i campi da completare, 'strip_tags' quelli da
+     * cui togliere l'HTML quando il valore viene dai tags. Senza la chiave la riga resta com'è.
+     *
+     * @param  array  $data  La riga Geohub, come la restituisce fetchData()
+     * @param  string  $modelKey  La chiave del mapping (es. ec_poi, ec_track)
+     * @return array La riga, con i campi vuoti completati dai tags
+     */
+    public function applyOutSourceFallback(array $data, string $modelKey): array
+    {
+        $fallback = $this->importMapping[$modelKey]['out_source_fallback'] ?? null;
+        if (! is_array($fallback) || empty($data['out_source_feature_id'])) {
+            return $data;
+        }
+
+        $outSourceFeature = $this->dbConnection
+            ->table('out_source_features')
+            ->where('id', $data['out_source_feature_id'])
+            ->first(['tags']);
+        if (! $outSourceFeature) {
+            return $data;
+        }
+
+        $tags = is_string($outSourceFeature->tags)
+            ? json_decode($outSourceFeature->tags, true)
+            : (array) $outSourceFeature->tags;
+        if (! is_array($tags)) {
+            return $data;
+        }
+
+        $stripTags = $fallback['strip_tags'] ?? [];
+        foreach ($fallback['fields'] ?? [] as $field) {
+            if (! $this->isReallyEmpty($data[$field] ?? null) || ! isset($tags[$field])) {
+                continue;
+            }
+
+            $value = $tags[$field];
+            if (in_array($field, $stripTags, true)) {
+                $value = is_array($value)
+                    ? array_map(fn ($text) => is_string($text) ? strip_tags($text) : $text, $value)
+                    : (is_string($value) ? strip_tags($value) : $value);
+            }
+
+            $data[$field] = $value;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Stessa regola di Geohub EcTrack::isReallyEmpty() / EcPoi::isReallyEmpty(): vuoto se null,
+     * empty(), array vuoto, oppure array la cui prima lingua è vuota. Le stringhe JSON (i campi
+     * multilingua che handleTranslatableAttributes() non decodifica) si decodificano prima.
+     */
+    private function isReallyEmpty(mixed $value): bool
+    {
+        if (is_string($value) && $value !== '') {
+            $decoded = json_decode($value, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                $value = $decoded;
+            }
+        }
+
+        if (empty($value)) {
+            return true;
+        }
+
+        if (is_array($value)) {
+            return empty(reset($value));
+        }
+
+        return false;
+    }
+
+    /**
+     * La chiave del mapping (es. ec_track) della tabella Geohub, o null se non è mappata.
+     */
+    private function getModelKeyForTable(string $tableName): ?string
+    {
+        $modelKey = collect($this->importMapping)
+            ->search(fn ($mapping) => ($mapping['geohub_table'] ?? null) === $tableName);
+
+        return $modelKey === false ? null : (string) $modelKey;
     }
 
     /**
