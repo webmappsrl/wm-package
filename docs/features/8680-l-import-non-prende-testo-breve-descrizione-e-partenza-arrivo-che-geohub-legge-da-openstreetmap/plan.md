@@ -1,5 +1,5 @@
 > Ticket: oc:8680
-> Stato: approvato il 2026-12-16
+> Stato: seguito senza divergenze
 
 # Piano — L'import non prende testo breve, descrizione e partenza/arrivo che Geohub legge da OpenStreetMap
 

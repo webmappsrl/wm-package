@@ -1,5 +1,5 @@
 > Ticket: oc:8680
-> Stato: approvata il 2026-12-16
+> Stato: chiusa il 2026-12-16 · approvata il 2026-12-16
 
 # L'import non prende testo breve, descrizione e partenza/arrivo che Geohub legge da OpenStreetMap
 
@@ -49,30 +49,36 @@ fonti: per questa app le descrizioni dei POI sembrano venire da un sito WordPres
 - <a id="r1"></a>**R1** — Importando un POI che ha `out_source_feature_id`, se `excerpt` o
   `description` è vuoto secondo la regola di [R3](#r3) e i `tags` dei dati collegati hanno quel
   campo, su Maphub `properties` contiene il valore dei `tags`.
+  - Verifica: [GeohubImportOutSourceFallbackTest.php](../../../tests/Feature/Import/GeohubImportOutSourceFallbackTest.php) › `test_fills_the_poi_excerpt_and_description_from_the_out_source_tags_when_empty`, `test_keeps_html_in_the_poi_excerpt_taken_from_the_tags`
+  - Verifica: a mano — agente su richiesta della dev, 2026-12-16: import locale dei POI Geohub 2499 e 2373 dalla copia del database Geohub ([notes.md](notes.md#2026-12-16--prova-a-mano-in-locale-task-6))
 - <a id="r2"></a>**R2** — Importando una traccia che ha `out_source_feature_id`, se `excerpt`,
   `description`, `from` o `to` è vuoto secondo la regola di [R3](#r3) e i `tags` dei dati
   collegati hanno quel campo, su Maphub `properties` contiene il valore dei `tags`. Sull'`excerpt`
   preso dai `tags` i tag HTML sono tolti in ogni lingua, come fa Geohub sulle tracce
   (`EcTrack.php:305`); sui POI no, come su Geohub.
+  - Verifica: [GeohubImportOutSourceFallbackTest.php](../../../tests/Feature/Import/GeohubImportOutSourceFallbackTest.php) › `test_fills_the_track_excerpt_description_from_and_to_from_the_out_source_tags_when_empty`, `test_strips_html_from_the_track_excerpt_taken_from_the_tags`, `test_the_track_excerpt_taken_from_the_tags_reaches_properties_through_the_transformer`
+  - Verifica: a mano — agente su richiesta della dev, 2026-12-16: import locale della traccia Geohub 31722 dalla copia del database Geohub ([notes.md](notes.md#2026-12-16--prova-a-mano-in-locale-task-6))
 - <a id="r3"></a>**R3** — Un campo è vuoto con la stessa regola di Geohub: null, stringa vuota,
   array vuoto, oppure array la cui prima lingua è vuota. In quel caso il campo viene sostituito per
   intero dal valore dei `tags`, anche se altre lingue avevano un testo.
+  - Verifica: [GeohubImportOutSourceFallbackTest.php](../../../tests/Feature/Import/GeohubImportOutSourceFallbackTest.php) › `test_treats_a_field_whose_first_language_is_empty_as_empty`, `test_treats_null_empty_string_and_a_null_only_language_as_empty`
 - <a id="r4"></a>**R4** — Un campo non vuoto resta quello salvato su Geohub; un elemento senza
   `out_source_feature_id`, con dati collegati inesistenti o senza quel campo nei `tags`, si importa
   come prima.
+  - Verifica: [GeohubImportOutSourceFallbackTest.php](../../../tests/Feature/Import/GeohubImportOutSourceFallbackTest.php) › `test_keeps_a_field_that_is_not_empty`, `test_leaves_the_row_unchanged_without_out_source_feature_id`, `test_leaves_the_row_unchanged_when_the_out_source_feature_does_not_exist`, `test_leaves_the_field_unchanged_when_the_tags_do_not_have_it`, `test_does_nothing_for_an_entity_without_out_source_fallback`
 
 ## Rischi
 
-- **L'indice di ricerca non si aggiorna con l'import.** Il ticket segnala `from`/`to` mancanti
-  anche nella ricerca; l'import salva senza eventi e non reindicizza. Dopo il reimport la ricerca
-  mostra partenza e arrivo solo se l'indice viene rigenerato: va detto a chi lancia il reimport.
-- **Il reimport cancella le correzioni manuali** fatte su Maphub dev ai campi in `properties`. È il
-  motivo per cui il reimport si fa una volta sola, dopo oc:8678, oc:8679 e oc:8680.
-- **Il controllo del vuoto va fatto sul dato grezzo.** `DataTransformer::jsonToArray()` toglie le
-  lingue vuote: dopo il transformer `{"it":"","en":"Hello"}` diventa `{"en":"Hello"}` e non
-  risulterebbe più vuoto, mentre per Geohub lo è. Un test copre questo caso.
-- **Lo schema simulato nei test può non corrispondere a quello reale** di `out_source_features`:
-  per questo la verifica comprende una prova a mano in locale su un elemento vero.
+Superati: il controllo del vuoto si fa sul dato grezzo, prima di `DataTransformer::jsonToArray()`
+([R3](#r3), test sulla prima lingua vuota); lo schema simulato dei test è stato confrontato con
+quello vero nella prova a mano.
+
+Ancora aperti, spostati nelle note dev del ticket oc:8680 per chi lancerà il reimport:
+
+- **L'indice di ricerca non si aggiorna con l'import**: dopo il reimport va rigenerato, altrimenti
+  la ricerca resta senza partenza e arrivo.
+- **Il reimport cancella le correzioni manuali** fatte su Maphub dev ai campi in `properties`: per
+  questo si fa una volta sola, dopo oc:8678, oc:8679 e oc:8680.
 
 ## Out of scope
 
@@ -85,9 +91,12 @@ fonti: per questa app le descrizioni dei POI sembrano venire da un sito WordPres
 
 ## Moduli toccati
 
-Previsti, tutti in wm-package:
+Tutti in wm-package:
 
-- `src/Services/Import/GeohubImportService.php` — lettura dei dati collegati e ripiego sui campi vuoti
-- `config/wm-geohub-import.php` — eventuale elenco dei campi con ripiego per ec_poi ed ec_track
-- `tests/Concerns/` — trait che simula `out_source_features`
-- `tests/Feature/Import/` — test di [R1](#r1)–[R4](#r4)
+- `src/Services/Import/GeohubImportService.php` — `applyOutSourceFallback()`, `isReallyEmpty()`,
+  `getModelKeyForTable()` e la chiamata in `fetchData()`
+- `config/wm-geohub-import.php` — chiave `out_source_fallback` su `ec_poi` ed `ec_track`
+- `phpunit.xml.dist` — `<exclude>` del test nuovo, che usa `Tests\TestCase` dello shard
+- `tests/Concerns/SimulatesGeohubOutSourceSchema.php` — tabella `out_source_features` simulata
+- `tests/Feature/Import/GeohubImportOutSourceFallbackTest.php` — test di [R1](#r1)–[R4](#r4)
+- `docs/features/8680-…/` — overview, piano, note
