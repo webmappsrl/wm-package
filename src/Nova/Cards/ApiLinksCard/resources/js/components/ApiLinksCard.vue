@@ -1,7 +1,10 @@
 <template>
   <card class="flex flex-col p-4">
-    <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
-      API Links
+    <h4
+      v-if="heading"
+      class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3"
+    >
+      {{ heading }}
     </h4>
     <div class="flex flex-col gap-2">
       <a
@@ -27,6 +30,12 @@ export default {
   computed: {
     links() {
       return this.card.links ?? []
+    },
+    // Il ripiego serve a chi arriva con il compilato vecchio in cache o con una card
+    // serializzata da una versione che il titolo non lo mandava (oc:9159). Una stringa vuota
+    // invece è una scelta di chi monta la card: niente intestazione.
+    heading() {
+      return this.card.heading ?? 'API Links'
     },
   },
 }
