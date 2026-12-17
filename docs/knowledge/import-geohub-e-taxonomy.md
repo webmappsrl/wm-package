@@ -95,6 +95,14 @@ mano con lo stesso identifier (oc:8486).
   `{"it":"","en":"Hello"}`.
 - Un valore preso dai `tags` non si distingue più, su Maphub, da uno salvato su Geohub; se i `tags`
   cambiano su Geohub, Maphub li riceve solo con un nuovo import.
+- Dopo un reimport le tracce già pubblicate mostrano ancora i dati vecchi: l'import non riscrive il
+  loro JSON su wmfe né l'indice di ricerca. Vanno lanciate l'Action «Update Tracks on AWS» sulla
+  scheda dell'App e la rigenerazione dell'indice.
+- L'excerpt di una traccia non ha un limite di lunghezza. Fino a oc:8680 `EcTrackObserver::saving()`
+  lo tagliava a 255 byte con `substr()`: i testi presi dai `tags` sono spesso più lunghi, e un taglio
+  dentro una lettera accentata lanciava `JsonEncodingException`. In Nova l'observer gira dopo il
+  commit (`$afterCommit`): i dati si salvavano, ma l'utente vedeva un errore e la traccia non si
+  ripubblicava.
 
 ### Import GeoHub: cosa resta degli observer (oc:8677)
 
@@ -211,7 +219,10 @@ minimale. `EcTrackRowProcessor` non è affetto, non usa `setTranslation` per il 
 - **Tutti i campi che Geohub ricava dai `tags`** (oc:8680, non fatto): sulle tracce Geohub ne
   ricava 18 (anche `distance`, `ascent`, `ref`, `cai_scale`, `difficulty`, `related_url`…). Il
   ticket chiedeva solo testo breve, descrizione, partenza e arrivo, e la dev ha tenuto quei 4; gli
-  altri restano un possibile ticket a parte. Allo stesso modo Geohub toglie l'HTML da **ogni**
+  altri restano un possibile ticket a parte. Attenzione: i 9 campi calcolati dal DEM (`distance`,
+  `ascent`, `descent`, `ele_*`, `duration_*`) non si possono aggiungere a `fields` e basta, perché al
+  ricalcolo `EcTrackService::updateManualData()` li copierebbe in `manual_data` come correzioni
+  manuali. Allo stesso modo Geohub toglie l'HTML da **ogni**
   excerpt di traccia, l'import solo da quello preso dai `tags`.
 - **Due copie della logica di `related_url`** (oc:8679, superata): nel primo ciclo
   `DataTransformer::relatedUrlToArray` copiava `EcPoiRowProcessor::normalizeRelatedUrlToAssoc`, con

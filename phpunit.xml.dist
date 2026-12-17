@@ -145,6 +145,7 @@
       <file>tests/Feature/GeohubImportServiceUsedTaxonomyGeohubIdsForAppTest.php</file>
       <file>tests/Feature/ImpersonationHttpTest.php</file>
       <file>tests/Feature/Import/GeohubImportNameInPropertiesTest.php</file>
+      <file>tests/Feature/Import/GeohubImportOutSourceFallbackTest.php</file>
       <file>tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php</file>
       <file>tests/Feature/Import/ImportAppJobPoisGeojsonRebuildTest.php</file>
       <file>tests/Feature/Import/ImportUgcMediaJobTest.php</file>

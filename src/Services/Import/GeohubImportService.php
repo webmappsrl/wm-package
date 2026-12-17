@@ -204,12 +204,7 @@ class GeohubImportService
             throw new \Exception("{$tableName} with ID {$entityId} not found in geohub");
         }
 
-        $modelKey = $this->getModelKeyForTable($tableName);
-        if ($modelKey !== null) {
-            $data = $this->applyOutSourceFallback($data, $modelKey);
-        }
-
-        return $data;
+        return $this->applyOutSourceFallback($data, $this->getModelKeyForTable($tableName));
     }
 
     /**
@@ -254,7 +249,7 @@ class GeohubImportService
 
         $stripTags = $fallback['strip_tags'] ?? [];
         foreach ($fallback['fields'] ?? [] as $field) {
-            if (! $this->isReallyEmpty($data[$field] ?? null) || ! isset($tags[$field])) {
+            if (! $this->isEmptyOnGeohub($data[$field] ?? null) || ! isset($tags[$field])) {
                 continue;
             }
 
@@ -272,39 +267,15 @@ class GeohubImportService
     }
 
     /**
-     * Stessa regola di Geohub EcTrack::isReallyEmpty() / EcPoi::isReallyEmpty(): vuoto se null,
-     * empty(), array vuoto, oppure array la cui prima lingua è vuota. Le stringhe JSON (i campi
-     * multilingua che handleTranslatableAttributes() non decodifica) si decodificano prima.
+     * Il campo è vuoto per Geohub? La regola è quella dell'helper isReallyEmpty(), uguale a Geohub
+     * EcTrack::isReallyEmpty() / EcPoi::isReallyEmpty(). Le stringhe JSON (i campi multilingua che
+     * handleTranslatableAttributes() non decodifica) si decodificano prima.
      */
-    private function isReallyEmpty(mixed $value): bool
+    private function isEmptyOnGeohub(mixed $value): bool
     {
-        if (is_string($value) && $value !== '') {
-            $decoded = json_decode($value, true);
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                $value = $decoded;
-            }
-        }
+        $decoded = is_string($value) ? json_decode($value, true) : null;
 
-        if (empty($value)) {
-            return true;
-        }
-
-        if (is_array($value)) {
-            return empty(reset($value));
-        }
-
-        return false;
-    }
-
-    /**
-     * La chiave del mapping (es. ec_track) della tabella Geohub, o null se non è mappata.
-     */
-    private function getModelKeyForTable(string $tableName): ?string
-    {
-        $modelKey = collect($this->importMapping)
-            ->search(fn ($mapping) => ($mapping['geohub_table'] ?? null) === $tableName);
-
-        return $modelKey === false ? null : (string) $modelKey;
+        return isReallyEmpty(is_array($decoded) ? $decoded : $value);
     }
 
     /**
@@ -416,15 +387,26 @@ class GeohubImportService
 
     public function getModelInstance(string $tableName): Model
     {
-        $mapping = collect($this->importMapping)->firstWhere('geohub_table', $tableName);
+        $modelClass = $this->importMapping[$this->getModelKeyForTable($tableName)]['namespace'];
 
-        if (! $mapping) {
+        return new $modelClass;
+    }
+
+    /**
+     * La chiave del mapping (es. ec_track) della tabella Geohub.
+     *
+     * @throws \InvalidArgumentException Se la tabella non è mappata
+     */
+    private function getModelKeyForTable(string $tableName): string
+    {
+        $modelKey = collect($this->importMapping)
+            ->search(fn (array $mapping) => ($mapping['geohub_table'] ?? null) === $tableName);
+
+        if ($modelKey === false) {
             throw new \InvalidArgumentException("No model mapping found for table: {$tableName}");
         }
 
-        $modelClass = $mapping['namespace'];
-
-        return new $modelClass;
+        return $modelKey;
     }
 
     // ------------------------------------------------------------------

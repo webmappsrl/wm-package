@@ -203,7 +203,7 @@ class GeohubImportOutSourceFallbackTest extends TestCase
      */
     public function test_fetch_data_applies_the_fallback_to_a_geohub_track(): void
     {
-        $this->addGeohubTrackColumns();
+        $this->addGeohubColumns('ec_tracks', ['excerpt', 'description', 'from', 'to']);
         $outSourceFeatureId = $this->insertOutSourceFeature([
             'excerpt' => ['it' => '<p>Testo breve</p>'],
             'from' => 'San Lorenzo a Vaccoli',
@@ -229,20 +229,30 @@ class GeohubImportOutSourceFallbackTest extends TestCase
     }
 
     /**
-     * Le colonne di Geohub che la tabella ec_tracks locale non ha; si aggiungono dentro la
-     * transazione del test, che DatabaseTransactions annulla alla fine.
+     * Come sopra, per i POI: oltre al ripiego, controlla che il valore arrivi in properties.
      */
-    private function addGeohubTrackColumns(): void
+    public function test_fetch_data_applies_the_fallback_to_a_geohub_poi(): void
     {
-        foreach (['excerpt', 'description', 'from', 'to', 'out_source_feature_id'] as $column) {
-            if (! Schema::hasColumn('ec_tracks', $column)) {
-                Schema::table('ec_tracks', function (Blueprint $table) use ($column) {
-                    $column === 'out_source_feature_id'
-                        ? $table->unsignedBigInteger($column)->nullable()
-                        : $table->text($column)->nullable();
-                });
-            }
-        }
+        $this->addGeohubColumns('ec_pois', ['excerpt', 'description']);
+        $outSourceFeatureId = $this->insertOutSourceFeature([
+            'excerpt' => ['it' => '<p>Testo breve</p>'],
+            'description' => ['it' => 'Descrizione lunga'],
+        ]);
+        $app = App::factory()->createQuietly();
+        $poiId = DB::table('ec_pois')->insertGetId([
+            'name' => json_encode(['it' => 'POI Geohub']),
+            'properties' => json_encode([]),
+            'app_id' => $app->id,
+            'geometry' => DB::raw("ST_GeomFromText('POINTZ(11 44 0)', 4326)"),
+            'excerpt' => '{"es":null}',
+            'description' => '{"it":""}',
+            'out_source_feature_id' => $outSourceFeatureId,
+        ]);
+
+        $properties = $this->service->transformProperties($this->service->fetchData($poiId, 'ec_pois'), 'ec_poi');
+
+        $this->assertSame(['it' => '<p>Testo breve</p>'], $properties['excerpt']);
+        $this->assertSame(['it' => 'Descrizione lunga'], $properties['description']);
     }
 
     public function test_the_track_excerpt_taken_from_the_tags_reaches_properties_through_the_transformer(): void
@@ -266,5 +276,25 @@ class GeohubImportOutSourceFallbackTest extends TestCase
         $this->assertSame(['it' => 'Descrizione'], $properties['description']);
         $this->assertSame('San Lorenzo a Vaccoli', $properties['from']);
         $this->assertSame('Lucca', $properties['to']);
+    }
+
+    /**
+     * Aggiunge le colonne di Geohub che la tabella locale non ha, dentro la transazione del test:
+     * DatabaseTransactions le annulla alla fine.
+     *
+     * @param  array<int, string>  $textColumns
+     */
+    private function addGeohubColumns(string $tableName, array $textColumns): void
+    {
+        Schema::table($tableName, function (Blueprint $table) use ($tableName, $textColumns) {
+            foreach ($textColumns as $column) {
+                if (! Schema::hasColumn($tableName, $column)) {
+                    $table->text($column)->nullable();
+                }
+            }
+            if (! Schema::hasColumn($tableName, 'out_source_feature_id')) {
+                $table->unsignedBigInteger('out_source_feature_id')->nullable();
+            }
+        });
     }
 }

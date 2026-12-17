@@ -110,3 +110,41 @@ riavviato, sulla copia locale del database Geohub:
 - Gli altri 14 campi che Geohub ricava dai dati collegati sulle tracce.
 - Reimport di Itinera Romanica PLUS su Maphub dev e rigenerazione dell'indice di ricerca, dopo i
   tre ticket.
+
+## Review del 2026-12-17 (dopo la chiusura)
+
+Correzioni fatte sulla PR dopo la seconda review, su richiesta del dev. Requisiti
+[R1](overview.md#r1)–[R4](overview.md#r4) invariati.
+
+- **Limite di 255 byte sull'excerpt delle tracce tolto** (`src/Observers/EcTrackObserver.php`, file
+  non previsto nei «Moduli toccati»). `substr()` tagliava a byte: con gli excerpt presi dai `tags`,
+  più lunghi, un taglio dentro una lettera accentata lanciava `JsonEncodingException`. Salvando da
+  Nova i dati arrivavano nel database, ma l'utente vedeva un errore e `UpdateEcTrackAwsJob` non
+  partiva; fuori da una transazione il testo si salvava troncato. Il limite non serviva: `excerpt`
+  sta in `properties`, che è jsonb. Vale per tutti gli shard che usano l'observer. Test:
+  `tests/Unit/Observers/EcTrackObserverExcerptTest.php`, nella suite `package` (gira in CI).
+- **`GeohubImportService`**: la regola del vuoto usa l'helper `isReallyEmpty()` di `src/helpers.php`
+  invece di una copia; `getModelKeyForTable()` è l'unica ricerca del mapping per tabella e lancia
+  l'eccezione che prima lanciava `getModelInstance()`.
+- **Test**: aggiunto `test_fetch_data_applies_the_fallback_to_a_geohub_poi` (14 test in tutto), che
+  fallisce se si toglie `out_source_fallback` da `ec_poi`. Il file è ora anche nella suite `shard` di
+  `phpunit.xml.dist`.
+- **Correzione a queste note** (Task 3): non è vero che nessun test passava da `fetchData()`.
+  `ImportUgcPoiJobTest` e `ImportUgcTrackJobTest` usano il service vero; è vero solo che nessuno ci
+  passava per `ec_tracks` ed `ec_pois`.
+- **Da aggiungere ai «Rischi» dell'overview**: dopo il reimport non basta rigenerare l'indice di
+  ricerca, va lanciata anche l'Action «Update Tracks on AWS», perché l'import non riscrive il JSON
+  delle tracce già pubblicato.
+- **Merge di `develop`** nel branch (oc:8678): unico conflitto in `phpunit.xml.dist`, tenute le righe
+  di entrambi i ticket.
+- **Prova a mano in locale**, agente su richiesta del dev, 2026-12-17: database di maphub riportato
+  al dump di produzione del 16/12, poi `wm:import-from-geohub app 28` con tutte le dipendenze, dalla
+  copia locale di Geohub (dati al 17/08/2026). Confronto di `excerpt`, `description`, `from` e `to`
+  su 57 tracce e 209 POI: nessuna differenza da Geohub. Dai `tags` arrivano 73 excerpt di POI, 18 di
+  tracce, 3 descrizioni di POI, partenza e arrivo di 3 tracce, i numeri del ticket
+  ([R1](overview.md#r1), [R2](overview.md#r2)). Le tracce Geohub 31712 e 31719, che prima davano
+  errore, si salvano in transazione con l'excerpt intero. Dopo pubblicazione e reindicizzazione i
+  testi si vedono nella webapp e la ricerca trova partenza e arrivo.
+- **Follow-up, fuori da questo ticket**: per lo stesso `$afterCommit`, salvando una traccia da Nova
+  `properties.name` e `properties.searchable` non si aggiornano nel database. Difetto preesistente,
+  verificato con un test temporaneo: fuori da una transazione si salvano, dentro no.
