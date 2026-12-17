@@ -145,6 +145,35 @@ class GeohubImportServiceUsedTaxonomyGeohubIdsForAppTest extends TestCase
         $this->assertEqualsCanonicalizing([9105], $result);
     }
 
+    public function test_themes_used_by_the_ec_media_of_an_app_poi_are_included(): void
+    {
+        // oc:8678: getEcMediaIdsForApp() seleziona anche copertina e galleria dei POI, quindi lo
+        // scoping porta anche le loro tassonomie, pure quando nessuna traccia ha una copertina.
+        $appUser = User::factory()->create();
+        $app = App::factory()->createQuietly(['user_id' => $appUser->id]);
+
+        $poi = EcPoi::factory()->createQuietly(['user_id' => $appUser->id]);
+
+        [$coverId, $galleryId] = array_map(fn (string $name) => DB::table('ec_media')->insertGetId([
+            'name' => json_encode(['it' => $name]),
+            'url' => 'https://example.test/media.jpg',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]), ['Cover', 'Gallery']);
+
+        DB::table('ec_pois')->where('id', $poi->id)->update(['feature_image' => $coverId]);
+        DB::table('ec_media_ec_poi')->insert(['ec_media_id' => $galleryId, 'ec_poi_id' => $poi->id]);
+
+        DB::table('taxonomy_themeables')->insert([
+            ['taxonomy_theme_id' => 9108, 'taxonomy_themeable_type' => 'App\\Models\\EcMedia', 'taxonomy_themeable_id' => $coverId],
+            ['taxonomy_theme_id' => 9109, 'taxonomy_themeable_type' => 'App\\Models\\EcMedia', 'taxonomy_themeable_id' => $galleryId],
+        ]);
+
+        $result = $this->service->getUsedTaxonomyGeohubIdsForApp('taxonomy_theme', $app->id, $appUser->id);
+
+        $this->assertEqualsCanonicalizing([9108, 9109], $result);
+    }
+
     public function test_theme_not_used_by_anything_of_this_app_is_excluded(): void
     {
         $appUser = User::factory()->create();
