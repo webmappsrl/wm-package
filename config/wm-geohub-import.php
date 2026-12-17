@@ -359,6 +359,14 @@ return [
             'job' => ImportEcTrackJob::class,
             'geohub_table' => 'ec_tracks',
             'identifier' => 'properties->geohub_id',
+            // Ripiego sui dati collegati (oc:8680): se uno di questi campi è vuoto su Geohub e la
+            // traccia ha out_source_feature_id, il valore si prende dai tags di out_source_features,
+            // come fa Geohub (EcTrack::setOutSourceValue()); sull'excerpt Geohub toglie l'HTML
+            // (EcTrack::getJson(), strip_tags).
+            'out_source_fallback' => [
+                'fields' => ['description', 'excerpt', 'from', 'to'],
+                'strip_tags' => ['excerpt'],
+            ],
             'fields' => [
                 'name' => ['field' => 'name', 'transformer' => [DataTransformer::class, 'jsonToArray']],
                 'geometry' => 'geometry',
@@ -442,6 +450,12 @@ return [
             'job' => ImportEcPoiJob::class,
             'geohub_table' => 'ec_pois',
             'identifier' => 'properties->geohub_id',
+            // Ripiego sui dati collegati (oc:8680), come Geohub EcPoi::setOutSourceValue(): sui POI
+            // Geohub non toglie l'HTML dall'excerpt.
+            'out_source_fallback' => [
+                'fields' => ['description', 'excerpt'],
+                'strip_tags' => [],
+            ],
             'fields' => [
                 'name' => ['field' => 'name', 'transformer' => [DataTransformer::class, 'jsonToArray']],
                 'created_at' => 'created_at',
