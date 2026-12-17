@@ -95,15 +95,22 @@ nome di colonna, senza passare dal mapping `fields` del config.
   layer, e copertina (`ec_pois.feature_image`) e galleria (`ec_media_ec_poi`) dei POI con lo stesso
   `user_id` con cui `ImportAppJob` sceglie i POI da importare. Fino a oc:8678 i POI non c'erano:
   arrivavano solo le loro immagini usate anche da una traccia.
-- Restano fuori dalla selezione i media dei layer (`ec_media_layer`) e la galleria delle tracce
-  senza copertina, perché `getTrackIdsFromMediaIds()` trova le tracce partendo dalle copertine. Un
-  media selezionato per un'altra via si collega comunque anche ai layer.
+- L'app si cerca per `user_id` e si prende la prima trovata: se su Geohub l'utente ha più app, i
+  layer considerati possono essere quelli di un'altra.
+- Restano fuori dalla selezione i media dei layer, sia la copertina (`layers.feature_image`) sia la
+  galleria (`ec_media_layer`), e la galleria delle tracce senza copertina, perché
+  `getTrackIdsFromMediaIds()` trova le tracce partendo dalle copertine. Un media selezionato per
+  un'altra via si collega comunque anche ai layer.
 - Lo scoping delle tassonomie (`getUsedTaxonomyGeohubIdsForApp()`, oc:8094) riusa la stessa
   selezione: un'app porta anche le tassonomie agganciate ai media dei suoi POI.
-- Un media si collega a ogni modello locale con lo stesso `properties->geohub_id`
-  (`EcMediaImportService::findEcMediaRelatedModels()`); se non ne trova nessuno il job registra
-  «No related model found for EC Media» e risulta completato. Succede quando il batch dei media
-  gira prima di quello dei POI (vedi «Ordine e transazioni») e quando un consumer importa
+- Un media si collega a ogni POI, traccia e layer che su Geohub lo usa; per ognuno si prende il
+  primo modello locale con quel `properties->geohub_id`
+  (`EcMediaImportService::findEcMediaRelatedModels()`). Se non ne trova nessuno il job registra
+  l'errore «No related model found for EC Media» e risulta completato: `ImportEcMediaJob` cattura
+  ogni eccezione, quindi un batch con 0 job falliti non dimostra che tutte le immagini siano
+  arrivate. Va guardato il log `wm-package-failed-jobs`: le immagini perse per un errore di rete si
+  recuperano rilanciando lo stesso comando. Il modello manca quando il batch
+  dei media gira prima di quello dei POI (vedi «Ordine e transazioni») e quando un consumer importa
   `ec_media` senza `ec_poi` (per esempio lo script `01-import-app-from-geohub.sh` di osm2cai2, che
   sta fuori da questo repo).
 - Per dare le immagini a POI già importati si rilancia solo
@@ -111,6 +118,16 @@ nome di colonna, senza passare dal mapping `fields` del config.
   presente sul modello si aggiorna, non si duplica. Una copertina che è anche in galleria su Geohub
   diventa un solo media locale, con `order_column = 0`. Per la galleria l'import non imposta un
   ordine: solo la copertina ha `order_column = 0`.
+- **Dopo quel comando vanno ripubblicate le tracce**, con l'Action «Update Tracks on AWS» sulla
+  scheda dell'App. A fine batch si rigenera solo `pois.geojson`, che l'app legge per i POI aperti
+  dalla mappa; per un POI aperto da una traccia legge invece `related_pois` dal JSON della traccia su
+  wmfe (`EcTrackPropertiesBuilder`), e l'import non lo riscrive: lì le immagini mancano finché la
+  traccia non viene ripubblicata.
+- **Quel comando non tocca solo i media**: prima delle dipendenze rifà l'import dell'App. Le colonne
+  in comune con Geohub, compresa la home (`config_home`), tornano ai valori di Geohub e il
+  `config.json` si ripubblica subito. Sui media già importati riscrive tutte le `custom_properties`:
+  didascalia, autore e credits scritti in Nova (`ImageCredits`) si perdono. Su un'app già lavorata in
+  Nova va controllato prima cosa c'è da salvare.
 
 ### Import da OSM
 

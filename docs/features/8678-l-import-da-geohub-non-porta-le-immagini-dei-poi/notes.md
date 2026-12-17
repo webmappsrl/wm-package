@@ -5,6 +5,29 @@
 
 ## Modifiche ai requisiti
 
+### 2026-12-17 — La verifica su dev comprende i POI aperti da una traccia
+- **Requisito:** [R5](overview.md#r5)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Perché:** emerso dalla review. L'import rigenera `pois.geojson` ma non il JSON delle tracce, da
+  cui l'app legge i POI aperti da una traccia: senza ripubblicarle, lì le immagini non si vedono. Il
+  nome di chi verifica è sostituito dal ruolo.
+- **Scartato:** far ripubblicare le tracce all'import a fine batch. L'Action «Update Tracks on AWS»
+  esiste già e il limite c'era prima di questo lavoro.
+- **Testo nuovo:**
+  > Dopo il nuovo import dell'app 28 su maphub dev e la ripubblicazione
+  > delle sue tracce, ogni POI ha come copertina la stessa immagine di Geohub e, in galleria, tutte le
+  > immagini che ha su Geohub, sia aperto dalla mappa sia aperto da una traccia; l'ordine della
+  > galleria non si confronta, perché neanche Geohub ne ha uno. Lo lancia e lo verifica il revisore,
+  > con i passi scritti nelle note dev del ticket.
+
+### 2026-12-17 — Verifica su maphub dev da eseguire dopo il deploy
+- **Requisito:** [R5](overview.md#r5)
+- **Effetto:** non fatto
+- **Decide:** dev
+- **Perché:** si può eseguire solo dopo il merge, il bump in maphub e il deploy su dev. Quando è
+  fatta si aggiunge una voce «fatto» e la riga `Verifica` nell'overview.
+
 ## Divergenze dal piano, task per task
 
 ### Task 4 — La selezione prende anche i media dei POI
@@ -123,4 +146,33 @@ SELECT count(*) FILTER (WHERE feature_image IS NOT NULL), count(*) FROM ec_pois 
   dell'overview.
 - Emerso dalla review del 2026-12-16, prima del primo commit.
 
+### 2026-12-17 — Correzioni della review sulla PR
+- `getEcMediaIdsForApp()` legge id e copertina dei POI con una query sola invece di due: la selezione
+  non cambia.
+- Test nuovo sullo scoping delle tassonomie, `test_themes_used_by_the_ec_media_of_an_app_poi_are_included`:
+  l'effetto descritto nella voce precedente non era coperto.
+- Nella prova in locale i media aggiornati dal secondo import sono 945, mentre quelli collegati a POI
+  e tracce erano 948 (907 + 41; i 6 sui layer non vengono da questa selezione). I 3 di differenza non
+  sono spiegati. «0 falliti» non li esclude, perché `ImportEcMediaJob` cattura le eccezioni: nella
+  verifica su dev va guardato anche il log `wm-package-failed-jobs`.
+
+### 2026-12-17 — Seconda prova in locale, dalla situazione di dev
+- Ambiente: database di maphub ripristinato dal dump di produzione del 2026-12-16, copia Geohub con
+  contenuti fino al 2026-08-17. App 28 importata senza `ec_media` e tracce pubblicate, poi
+  `--dependencies=ec_media`: si parte da 0 immagini sui POI, come su dev.
+- Primo import, 908 media selezionati: 902 immagini su 907 sui POI e 39 su 41 sulle tracce. Le 7
+  mancanti sono errori di rete e di accesso al disco su una macchina sovraccarica, scritti solo nel
+  log dei job falliti. Rilanciando lo stesso comando sono arrivate tutte, senza doppioni.
+- Confronto con Geohub dopo il secondo import: 907 coppie POI-immagine su 907, con la stessa
+  copertina; 122 POI con copertina. Realizza [R4](overview.md#r4).
+- `pois.geojson`: da 0 a 126 POI con immagini, rigenerato a fine batch dopo le conversioni in coda.
+- JSON delle tracce: dopo l'import 0 POI collegati con immagini su 165; dopo averle ripubblicate con
+  `UpdateEcTrackAwsJob`, il job dell'Action «Update Tracks on AWS», 135 su 165.
+
 ## Follow-up
+
+### 2026-12-17 — Emersi dalla review, non corretti qui
+- L'import non ripubblica il JSON delle tracce dopo i media: oggi serve l'Action a mano.
+- `ImportEcMediaJob` non ritenta quando il POI non esiste ancora, come fa invece `ImportUgcMediaJob`:
+  in un import da zero un'immagine può perdersi.
+- La copertina dei layer (`layers.feature_image`) e la loro galleria restano fuori dalla selezione.

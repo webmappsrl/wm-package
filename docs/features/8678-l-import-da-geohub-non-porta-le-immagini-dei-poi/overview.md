@@ -16,7 +16,8 @@ Il collaudo dell'import di Itinera Romanica PLUS (Geohub 28 → maphub dev 3, 01
 [COLLAUDO][ITINERA-ROMANICA-PLUS][2026]1) ha trovato i POI senza immagini: copertina mancante su 95
 POI su 126 di quelli che su Geohub ce l'hanno, galleria incompleta su 124 POI su 125. Per esempio il
 POI Geohub 2366 (Maphub 211) ha 21 immagini in galleria su Geohub e 0 su Maphub. Nell'app copertina
-e galleria di un POI compaiono solo se sono nel file dei POI, quindi lì non si vedono.
+e galleria di un POI compaiono solo se sono nel file da cui l'app lo legge: `pois.geojson` se il POI
+si apre dalla mappa, il JSON della traccia se si apre da una traccia. Quindi lì non si vedono.
 
 Sul database Geohub locale (copia con `ec_media` aggiornati fino al 2025-08-26) la causa è
 confermata: delle immagini dei POI dell'app arrivano solo quelle usate anche da una traccia. I
@@ -61,20 +62,21 @@ di spiegare.
   - Verifica: a mano — agente su richiesta della dev, 2026-12-16: import in locale dell'app 28 su
     POI già importati senza immagini, poi `--dependencies=ec_media` rilanciato senza doppioni; esito
     e query in [notes.md](notes.md#task-5--prova-in-locale-fa-il-dev)
-- <a id="r5"></a>**R5** — Dopo il nuovo import dell'app 28 su maphub dev, ogni POI ha come
-  copertina la stessa immagine di Geohub e, in galleria, tutte le immagini che ha su Geohub; l'ordine
-  della galleria non si confronta, perché neanche Geohub ne ha uno. Lo lancia e lo verifica Rubens,
-  con il comando scritto nelle note dev del ticket.
-  - Verifica: a mano — Rubens, su maphub dev dopo merge, bump e deploy: da eseguire, comando e
-    controlli nelle note dev del ticket oc:8678
+- <a id="r5"></a>**R5** — Dopo il nuovo import dell'app 28 su maphub dev e la ripubblicazione
+  delle sue tracce, ogni POI ha come copertina la stessa immagine di Geohub e, in galleria, tutte le
+  immagini che ha su Geohub, sia aperto dalla mappa sia aperto da una traccia; l'ordine della
+  galleria non si confronta, perché neanche Geohub ne ha uno. Lo lancia e lo verifica il revisore,
+  con i passi scritti nelle note dev del ticket.
+  - Non fatto: [da eseguire dopo merge, bump e deploy](notes.md#2026-12-17--verifica-su-maphub-dev-da-eseguire-dopo-il-deploy)
 
 ## Rischi
 
 - **Ordine fra il batch dei POI e quello dei media.** `ImportAppJob` mette in coda ogni dipendenza
   come `Bus::batch()` indipendente: in un import da zero il job di un media può girare prima che il
-  suo POI esista. In quel caso `findEcMediaRelatedModels()` scrive solo un warning e il collegamento
-  salta, mentre il job risulta riuscito. Non si corregge qui. Mitigazione: su un'app già importata,
-  come l'app 28, il nuovo import si fa con `--dependencies=ec_media`, quando i POI esistono già.
+  suo POI esista. In quel caso il job scrive nel log l'errore «No related model found for EC
+  Media» e il collegamento salta, ma il job risulta riuscito. Non si corregge qui. Mitigazione: su
+  un'app già importata, come l'app 28, il nuovo import si fa con `--dependencies=ec_media`, quando i
+  POI esistono già.
   Resta aperto: è nella pagina di conoscenza
   [import-geohub-e-taxonomy.md](../../knowledge/import-geohub-e-taxonomy.md).
 - **Errori a vuoto su osm2cai2.** wm-package è montato anche da osm2cai2, e lo script
@@ -90,6 +92,18 @@ di spiegare.
   tassonomie agganciate ai media dei suoi POI. Sul Geohub locale riguarda 7 media di 2 utenti e 6
   temi, per l'app 28 nessuno. È coerente con lo scopo di oc:8094; resta come comportamento
   descritto nella pagina di conoscenza.
+- **POI aperti da una traccia.** A fine batch l'import rigenera solo `pois.geojson`. I POI aperti da
+  una traccia vengono dal JSON della traccia su wmfe, che l'import non ripubblica: sulla copia Geohub
+  locale 108 dei 122 POI dell'app 28 con copertina sono collegati a una traccia. Mitigazione: dopo
+  il nuovo import si lancia l'Action «Update Tracks on AWS» sulla scheda dell'App. Resta aperto: è
+  nella pagina di conoscenza
+  [import-geohub-e-taxonomy.md](../../knowledge/import-geohub-e-taxonomy.md).
+- **Il nuovo import riscrive anche l'App.** `--dependencies=ec_media` limita le dipendenze, non
+  l'import dell'App: le colonne in comune con Geohub, compresa la home, tornano ai valori di Geohub,
+  e sui media già importati si perdono didascalia, autore e credits scritti in Nova. È il
+  comportamento di prima del lavoro. Mitigazione: prima del comando si controlla se l'App è stata
+  modificata in Nova. Resta aperto: è nella pagina di conoscenza
+  [import-geohub-e-taxonomy.md](../../knowledge/import-geohub-e-taxonomy.md).
 - **Copertine che potrebbero mancare ancora.** La differenza fra 116 e 95 copertine non è spiegata.
   Se dopo il nuovo import su dev mancano ancora copertine, la causa è un'altra e va aperto un
   ticket con quei numeri. Resta aperto fino alla verifica di [R5](#r5): è nelle note dev del
@@ -97,12 +111,12 @@ di spiegare.
 
 ## Out of scope
 
-- I media dei layer (pivot `ec_media_layer`), esclusi dalla selezione per la stessa causa: il
-  collaudo non li ha misurati.
+- I media dei layer (`layers.feature_image` e pivot `ec_media_layer`), esclusi dalla selezione per
+  la stessa causa: il collaudo non li ha misurati.
 - L'ordine fra i batch dell'import di un'app (vedi Rischi).
 - La galleria delle tracce senza copertina: `getTrackIdsFromMediaIds()` trova le tracce partendo
   dalle copertine, quindi una traccia senza copertina perde anche la galleria.
-- Il nuovo import su maphub dev: lo fa Rubens, dopo il bump in maphub e il deploy.
+- Il nuovo import su maphub dev: lo fa il revisore, dopo il bump in maphub e il deploy.
 
 ## Moduli toccati
 
@@ -110,7 +124,10 @@ di spiegare.
   - `src/Services/Import/GeohubImportService.php` (`getEcMediaIdsForApp()`);
   - `src/Jobs/Import/ImportAppJob.php` (solo un commento);
   - `tests/Feature/Import/GeohubImportServiceEcMediaIdsForAppTest.php` (nuovo);
+  - `tests/Feature/GeohubImportServiceUsedTaxonomyGeohubIdsForAppTest.php`;
   - `tests/Concerns/SimulatesGeohubMediaSchema.php`;
   - `phpunit.xml.dist`;
+  - `CLAUDE.md` (la riga della pagina di conoscenza);
+  - `docs/knowledge/import-geohub-e-taxonomy.md`;
   - `docs/features/8678-l-import-da-geohub-non-porta-le-immagini-dei-poi/`.
 - `maphub`: solo il bump del submodule, dopo il merge in wm-package.

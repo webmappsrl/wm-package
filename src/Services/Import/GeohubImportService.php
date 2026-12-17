@@ -418,8 +418,8 @@ class GeohubImportService
 
     /**
      * Get the IDs of ec_media associated with tracks and pois of the current app:
-     * feature_image and gallery of the tracks (of the app user or in the app layers),
-     * feature_image and gallery of the pois of the app user (oc:8678).
+     * feature_image of the tracks (of the app user or in the app layers) and gallery of the ones
+     * that have a feature_image, feature_image and gallery of the pois of the app user (oc:8678).
      *
      * @param  int  $appUserId  The user ID of the app
      * @return array The IDs of ec_media to import
@@ -489,19 +489,16 @@ class GeohubImportService
 
         // Copertina e galleria dei POI dell'app (oc:8678), con lo stesso criterio con cui
         // ImportAppJob sceglie i POI da importare: user_id dell'utente dell'app
-        $appPoiIds = $this->dbConnection->table('ec_pois')
+        $appPois = $this->dbConnection->table('ec_pois')
             ->where('user_id', $appUserId)
-            ->pluck('id')
-            ->toArray();
+            ->get(['id', 'feature_image']);
 
-        $poiFeatureImages = $this->dbConnection->table('ec_pois')
-            ->whereIn('id', $appPoiIds)
-            ->whereNotNull('feature_image')
+        $poiFeatureImages = $appPois->whereNotNull('feature_image')
             ->pluck('feature_image')
             ->toArray();
 
         $poiGalleryMedia = $this->dbConnection->table('ec_media_ec_poi')
-            ->whereIn('ec_poi_id', $appPoiIds)
+            ->whereIn('ec_poi_id', $appPois->pluck('id')->toArray())
             ->pluck('ec_media_id')
             ->toArray();
 

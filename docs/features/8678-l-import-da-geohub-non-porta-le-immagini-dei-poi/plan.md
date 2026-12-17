@@ -140,7 +140,7 @@ locale (copia del 2025-08-26, quindi i numeri non sono quelli del collaudo).
 
 L'esito va in `notes.md`, con data, così [R4](overview.md#r4) può avere la sua riga `Verifica` a mano.
 
-## Task 6 — Note per Rubens
+## Task 6 — Note per il revisore
 
 Alla chiusura, nelle note dev del ticket (`prepend`), il comando del nuovo import su maphub dev
 dopo il bump e il deploy, `php artisan wm:import-from-geohub app 28 --dependencies=ec_media`, e
