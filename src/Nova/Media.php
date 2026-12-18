@@ -19,7 +19,7 @@ class Media extends AbstractGeometryResource
         fields as protected fieldsFromTrait;
     }
 
-    public static $model = \Wm\WmPackage\Models\Media::class;
+    public static $model = MediaModel::class;
 
     public static function label(): string
     {
