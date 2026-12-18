@@ -91,4 +91,6 @@ il nome non tocca né l'uno né l'altro.
   `tests/Feature/TrailRegistry/TrailRegistryAccessHttpTest.php`,
   `tests/Feature/TrailRegistry/ApproveTrailApplicationTest.php`
 - wm-package: `docs/features/9180-denominazione-non-modificabile-in-istanza/`
+- wm-package: `docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md` e la sua riga in
+  `CLAUDE.md`
 - forestas: solo il puntatore del submodule `wm-package`, dopo il merge del package
