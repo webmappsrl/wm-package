@@ -9,6 +9,7 @@ use Laravel\Nova\Fields\BelongsToMany;
 use Laravel\Nova\Fields\Boolean;
 use Laravel\Nova\Fields\Field;
 use Laravel\Nova\Fields\KeyValue;
+use Laravel\Nova\Fields\MorphMany;
 use Laravel\Nova\Fields\MorphToMany;
 use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Fields\Textarea;
@@ -89,6 +90,9 @@ class EcTrack extends AbstractEcResource
                 ->searchable()
                 ->collapsedByDefault(),
             MorphToMany::make('Layers', 'layers', Layer::class)
+                ->collapsedByDefault(),
+            // Le segnalazioni che hanno scelto questo sentiero (oc:9129, R6).
+            MorphMany::make(__('Reports'), 'reports', Report::class)
                 ->collapsedByDefault(),
             // Niente pannello di attach per `taxonomyActivities`: la relazione si governa dalla
             // sezione «Tassonomie» qui sopra, e due controlli sulla stessa relazione nella

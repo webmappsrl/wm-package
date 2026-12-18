@@ -4,9 +4,9 @@ namespace Wm\WmPackage\Tests;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Intervention\Image\ImageServiceProvider;
 use Laravel\Nova\NovaCoreServiceProvider;
 use Laravel\Nova\NovaServiceProvider;
-use Intervention\Image\ImageServiceProvider;
 use Maatwebsite\Excel\ExcelServiceProvider;
 use Orchestra\Testbench\Attributes\WithMigration;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -99,6 +99,10 @@ class TestCase extends Orchestra
 
     protected function defineDatabaseMigrations()
     {
-        artisan($this, 'vendor:publish', ['--tag' => 'wm-package-migrations']);
+        // --force: senza, uno stub cambiato non sostituisce la copia già pubblicata nello skeleton di
+        // Testbench, e la suite gira sullo schema vecchio. Il tag pubblica solo le migrazioni della
+        // root di `database/migrations` (non la sottocartella dei domini), e package-tools riusa il
+        // nome già pubblicato, quindi il file viene sovrascritto e non duplicato (oc:9129).
+        artisan($this, 'vendor:publish', ['--tag' => 'wm-package-migrations', '--force' => true]);
     }
 }

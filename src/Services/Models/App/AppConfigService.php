@@ -167,6 +167,12 @@ class AppConfigService extends AppBaseService
         if ($this->app->track_acquisition_form) {
             $data['APP']['track_acquisition_form'] = json_decode($this->app->track_acquisition_form, true);
         }
+        if ($this->app->reportsEnabled() && $this->app->report_form) {
+            $reportForm = json_decode($this->app->report_form, true);
+            if (! empty($reportForm)) {
+                $data['APP']['report_form'] = $reportForm;
+            }
+        }
 
         if (isset($properties['analytics_app_enabled']) && $properties['analytics_app_enabled']) {
             $data['APP']['analytics'] = [
@@ -933,6 +939,9 @@ class AppConfigService extends AppBaseService
         $this->setProp($data['OPTIONS'], 'skip_route_index_download', 'skipRouteIndexDownload');
         $data['OPTIONS']['showTrackRefLabel'] = $this->app->show_track_ref_label;
         $data['OPTIONS']['download_track_enable'] = $this->app->download_track_enable;
+        // Segnalazioni degli utenti (oc:9129): sempre presente, true o false. Lo schema resta in
+        // APP.report_form, solo con le segnalazioni accese e uno schema non vuoto.
+        $data['OPTIONS']['reports_enabled'] = $this->app->reportsEnabled();
         // Stampa PDF delle schede di tracce e POI (oc:8982): il dato è `properties.ec_pdf_enabled`, non la
         // colonna `print_track_enable`. Sempre presente, default false.
         $ecPdfEnabled = (bool) $this->prop('ec_pdf_enabled', false);

@@ -7,6 +7,7 @@ use Laravel\Nova\Actions\Action;
 use Laravel\Nova\Fields\BelongsToMany;
 use Laravel\Nova\Fields\Boolean;
 use Laravel\Nova\Fields\KeyValue;
+use Laravel\Nova\Fields\MorphMany;
 use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Http\Requests\NovaRequest;
 use Laravel\Nova\Tabs\Tab;
@@ -76,6 +77,9 @@ class EcPoi extends AbstractEcResource
             Tab::group(__('Details'), [
                 Tab::make(__('Info'), $this->getInfoTabFields()),
             ]),
+            // Le segnalazioni che hanno scelto questo POI (oc:9129, R6).
+            MorphMany::make(__('Reports'), 'reports', Report::class)
+                ->collapsedByDefault(),
         ];
     }
 

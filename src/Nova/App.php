@@ -29,6 +29,7 @@ use Wm\WmPackage\Jobs\Track\UpdateEcTrackAwsJob;
 use Wm\WmPackage\Models\App as ModelsApp;
 use Wm\WmPackage\Models\FeatureCollection as FeatureCollectionModel;
 use Wm\WmPackage\Models\Layer;
+use Wm\WmPackage\Models\Report as ReportModel;
 use Wm\WmPackage\Models\TaxonomyActivity as TaxonomyActivityModel;
 use Wm\WmPackage\Models\TaxonomyPoiType as TaxonomyPoiTypeModel;
 use Wm\WmPackage\Models\TaxonomyTerm;
@@ -50,6 +51,7 @@ use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollPoiTrackRepeaterJsonPr
 use Wm\WmPackage\Nova\Flexible\ConfigHome\HorizontalScrollRepeaterJsonPreset;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigHomeResolver;
 use Wm\WmPackage\Nova\Flexible\Resolvers\ConfigOverlaysResolver;
+use Wm\WmPackage\Rules\ReportFormSchema;
 use Wm\WmPackage\Services\DetailTaxonomiesService;
 use Wm\WmPackage\Services\IconSvgService;
 use Wm\WmPackage\Services\Models\App\AppConfigService;
@@ -560,6 +562,10 @@ class App extends Resource
                 ->default(false)
                 ->hideFromIndex()
                 ->help(__('Activate to show the favorite heart on layers and the "My favorites" section')),
+            Boolean::make(__('Reports enabled'), 'properties->reports_enabled')
+                ->default(false)
+                ->hideFromIndex()
+                ->help(__('Activate to let users send reports from the app')),
 
             // --- OPTIONS importate da Geohub (oc:8488), nessuna colonna dedicata prima ---
             // start_url/show_edit_link/skip_route_index_download rimossi (post-review): né
@@ -1323,7 +1329,7 @@ class App extends Resource
 
     protected function acquisition_form_tab(): array
     {
-        return [
+        $fields = [
             Code::Make(__('POI acquisition forms'), 'poi_acquisition_form')
                 ->language('json')
                 ->rules('json')
@@ -1335,6 +1341,17 @@ class App extends Resource
                 ->default($this->getDefaultTrackForm())
                 ->help(__('This JSON structures the acquisition form for UGC Tracks. Knowledge of JSON format required.').view('wm-package::track-forms')->render()),
         ];
+
+        // senza la colonna `apps.report_form` (migrazione non ancora lanciata) il campo
+        // scriverebbe una colonna inesistente e ogni salvataggio dell'App andrebbe in errore
+        if (ReportModel::formColumnExists()) {
+            $fields[] = Code::Make(__('Report form'), 'report_form')
+                ->language('json')
+                ->rules('nullable', 'json', new ReportFormSchema)
+                ->help(__('This JSON structures the form for user reports. Allowed field types: text, textarea, email, select, reportable, file, checkbox. Knowledge of JSON format required.'));
+        }
+
+        return $fields;
     }
 
     protected function filters_tab(): array

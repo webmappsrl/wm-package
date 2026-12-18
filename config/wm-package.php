@@ -1,5 +1,6 @@
 <?php
 
+use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Models\TaxonomyActivity;
 use Wm\WmPackage\Models\TaxonomyPoiType;
 use Wm\WmPackage\Services\Models\UgcTrackCleanupService;
@@ -453,6 +454,31 @@ return [
     */
     'deep_link' => [
         'apple_team_id' => 'BSTW6XXE23',
+    ],
+
+    /*
+    | Segnalazioni degli utenti (oc:9129).
+    | - client_token: token del client programmatico che invia le segnalazioni.
+    | - allowed_extensions: estensioni ammesse per gli allegati.
+    | - max_file_kb: peso massimo di un allegato, in KB.
+    | - max_files: numero massimo di allegati per segnalazione, sommando tutti i campi file.
+    | - reportable_models: i modelli che una segnalazione può riferire, per alias. Il campo
+    |   `reportable` di un form sceglie il modello con l'alias (`model`): il client non manda mai
+    |   un nome di classe. Le tracce, lasciate a null, seguono `ec_track_model` anche se cambiata a
+    |   runtime (su osm2cai2 sono HikingRoute); per i
+    |   POI il package non ha una chiave analoga dichiarata e usa il proprio modello, che ha la
+    |   stessa tabella e lo stesso tipo polimorfico (`App\Models\EcPoi`) della sottoclasse di uno shard.
+    */
+    'reports' => [
+        'client_token' => env('WM_REPORTS_CLIENT_TOKEN'),
+        'allowed_extensions' => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'pdf', 'gpx', 'kml'],
+        'max_file_kb' => 20480,
+        'max_files' => 5,
+        'reportable_models' => [
+            // null = il modello di `ec_track_model` (Report::reportableModels()): una sola fonte
+            'ec_track' => null,
+            'ec_poi' => EcPoi::class,
+        ],
     ],
 
     /*

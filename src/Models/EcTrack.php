@@ -23,6 +23,7 @@ use Wm\WmPackage\Services\Print\Contracts\PrintableModel;
 use Wm\WmPackage\Services\Print\TrackPrintData;
 use Wm\WmPackage\TrailRegistry\Services\WalkabilityDetailService;
 use Wm\WmPackage\Traits\EcFeatureTrait;
+use Wm\WmPackage\Traits\HasReports;
 use Wm\WmPackage\Traits\NormalizesHexColor;
 use Wm\WmPackage\Traits\Printable;
 use Wm\WmPackage\Traits\TaxonomyAbleModel;
@@ -35,7 +36,7 @@ use Wm\WmPackage\Traits\TaxonomyWhereAbleModel;
  */
 class EcTrack extends MultiLineString implements LayerRelatedModel, PrintableModel
 {
-    use EcFeatureTrait, Favoriteable, HasDemClassification, NormalizesHexColor, Printable, Searchable, TaxonomyAbleModel, TaxonomyWhereAbleModel;
+    use EcFeatureTrait, Favoriteable, HasDemClassification, HasReports, NormalizesHexColor, Printable, Searchable, TaxonomyAbleModel, TaxonomyWhereAbleModel;
 
     public const DEFAULT_COLOR_HEX = '#FF0000';
 

@@ -14,13 +14,14 @@ use Wm\WmPackage\Services\DetailTaxonomiesService;
 use Wm\WmPackage\Services\GeometryComputationService;
 use Wm\WmPackage\Services\Print\Contracts\PrintableModel;
 use Wm\WmPackage\Traits\EcFeatureTrait;
+use Wm\WmPackage\Traits\HasReports;
 use Wm\WmPackage\Traits\Printable;
 use Wm\WmPackage\Traits\TaxonomyAbleModel;
 use Wm\WmPackage\Traits\TaxonomyWhereAbleModel;
 
 class EcPoi extends Point implements LayerRelatedModel, PrintableModel
 {
-    use EcFeatureTrait, HasTranslations, Printable, TaxonomyAbleModel, TaxonomyWhereAbleModel;
+    use EcFeatureTrait, HasReports, HasTranslations, Printable, TaxonomyAbleModel, TaxonomyWhereAbleModel;
 
     protected $fillable = [
         'name',
