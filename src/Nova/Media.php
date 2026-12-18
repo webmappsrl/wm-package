@@ -2,11 +2,15 @@
 
 namespace Wm\WmPackage\Nova;
 
+use Illuminate\Contracts\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Laravel\Nova\Fields\Code;
 use Laravel\Nova\Fields\MorphTo;
 use Laravel\Nova\Fields\Number;
 use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Http\Requests\NovaRequest;
+use Wm\WmPackage\Models\Media as MediaModel;
+use Wm\WmPackage\Nova\Fields\ImageCredits;
 use Wm\WmPackage\Nova\Traits\PointResourceTrait;
 
 class Media extends AbstractGeometryResource
@@ -27,6 +31,23 @@ class Media extends AbstractGeometryResource
         return __('Media');
     }
 
+    /**
+     * Ricerca della pagina «Media» (oc:9190): la stessa delle foto esistenti dei campi immagine
+     * (`Media::scopeMatchingText()`: parole in nome, nome del file e didascalia, senza maiuscole), più
+     * l'id, che la ricerca di Nova trovava già (`$search` = id, name).
+     */
+    protected static function applySearch(Builder $query, string $search): Builder
+    {
+        $search = trim($search);
+
+        return $query->where(function (Builder $query) use ($search) {
+            $query->where(fn (EloquentBuilder $query) => (new MediaModel)->scopeMatchingText($query, $search));
+            if (ctype_digit($search)) {
+                $query->orWhere($query->getModel()->getQualifiedKeyName(), (int) $search);
+            }
+        });
+    }
+
     public function fields(NovaRequest $request): array
     {
 
@@ -42,6 +63,8 @@ class Media extends AbstractGeometryResource
                     UgcTrack::class,
                 ])
                 ->searchable(),
+            // Didascalia, autore e crediti, come nei campi immagine di tracce, POI e layer (oc:9190)
+            ...ImageCredits::resourceFields(),
             Text::make('UUID', 'uuid'),
             Text::make('Collection Name', 'collection_name'),
             Text::make('Name', 'name'),
