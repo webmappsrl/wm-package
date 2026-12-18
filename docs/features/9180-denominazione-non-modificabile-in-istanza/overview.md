@@ -1,5 +1,5 @@
 > Ticket: oc:9180
-> Stato: approvata il 2026-12-18
+> Stato: chiusa il 2026-12-18 · approvata il 2026-12-18
 
 # Denominazione non modificabile in istanza
 
@@ -50,26 +50,30 @@ il nome non tocca né l'uno né l'altro.
 - <a id="r1"></a>**R1** — Il form di edit di un'istanza `office` in `UnderReview` contiene la
   Denominazione, con il valore attuale e le stesse regole del form di creazione (obbligatoria,
   massimo 255 caratteri), insieme ai nove valori manuali DEM.
+  - Verifica: [TrailApplicationDemTabTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationDemTabTest.php) › `il form di modifica di un istanza d ufficio contiene la denominazione e i nove valori manuali`
+  - Verifica: a mano — dev, 2026-12-18: rinomina provata dal form di edit di un'istanza d'ufficio
 - <a id="r2"></a>**R2** — Salvare il form di edit di un'istanza `office` cambia `name` e lascia
   identica la geometria; i valori manuali DEM si salvano come prima.
+  - Verifica: [TrailRegistryAccessHttpTest.php](../../../tests/Feature/TrailRegistry/TrailRegistryAccessHttpTest.php) › `un Editor rinomina un istanza d ufficio in istruttoria e la geometria non cambia`
+  - Verifica: [TrailRegistryAccessHttpTest.php](../../../tests/Feature/TrailRegistry/TrailRegistryAccessHttpTest.php) › `la denominazione di un istanza d ufficio e obbligatoria e lunga al massimo 255 caratteri`
 - <a id="r3"></a>**R3** — Il form di edit di un'istanza `api` in `UnderReview` resta quello di
   oggi: solo i nove valori manuali DEM, nessuna Denominazione.
+  - Verifica: [TrailApplicationDemTabTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationDemTabTest.php) › `il form di modifica di un istanza dello sportello contiene solo i nove valori manuali`
+  - Verifica: [TrailRegistryAccessHttpTest.php](../../../tests/Feature/TrailRegistry/TrailRegistryAccessHttpTest.php) › `il nome di un istanza dello sportello non cambia dal form di Nova`
 - <a id="r4"></a>**R4** — Le istanze approvate, respinte e annullate restano non modificabili da
   Nova, di qualunque `source`.
+  - Verifica: [TrailRegistryAccessHttpTest.php](../../../tests/Feature/TrailRegistry/TrailRegistryAccessHttpTest.php) › `un Editor non puo modificare un istanza d ufficio approvata`
+  - Verifica: [TrailApplicationDemTabTest.php](../../../tests/Feature/TrailRegistry/TrailApplicationDemTabTest.php) › `si modifica solo in istruttoria`
 - <a id="r5"></a>**R5** — Dopo la modifica, il codice riservato nel registro mostra il nome nuovo, e
   all'approvazione l'EcTrack nasce con il nome nuovo.
+  - Verifica: [ApproveTrailApplicationTest.php](../../../tests/Feature/TrailRegistry/ApproveTrailApplicationTest.php) › `dopo una rinomina il registro mostra il nome nuovo e l EcTrack nasce con quello`
 
 ## Rischi
 
-- **Geometria che transita via Eloquent al salvataggio.** La regola del package vieta di risalvare
-  un modello geometrico attraverso l'ORM. Il form non contiene `geometry`, e il salvataggio dei
-  valori manuali passa già oggi dallo stesso update di Nova; un test verifica che la geometria
-  resti identica dopo il cambio di nome ([R2](#r2)).
-- **Il test esistente sul form di edit** fissa «solo i nove valori manuali»: va riscritto
-  distinguendo `office` da `api`, non rilassato.
 - **La prova a mano su forestas.dev** lascia un'istanza che non si può cancellare
   (`authorizedToDelete()` è sempre `false`) e un codice riservato nel registro: si usa una
-  Denominazione riconoscibile («TEST oc:9180») e alla fine l'istanza si respinge.
+  Denominazione riconoscibile («TEST oc:9180») e alla fine l'istanza si respinge. Si fa dopo il
+  merge del package: è nel «Follow-up» di [notes.md](notes.md#follow-up).
 
 ## Out of scope
 
@@ -80,7 +84,11 @@ il nome non tocca né l'uno né l'altro.
 
 ## Moduli toccati
 
+- wm-package: `src/TrailRegistry/Models/TrailApplication.php`
 - wm-package: `src/TrailRegistry/Nova/TrailApplication.php`
-- wm-package: `tests/Feature/TrailRegistry/TrailApplicationDemTabTest.php`, o un file di test nuovo
-  accanto
-- forestas: solo il puntatore del submodule `wm-package`
+- wm-package: `docs/resources/TrailRegistry.md`
+- wm-package: `tests/Feature/TrailRegistry/TrailApplicationDemTabTest.php`,
+  `tests/Feature/TrailRegistry/TrailRegistryAccessHttpTest.php`,
+  `tests/Feature/TrailRegistry/ApproveTrailApplicationTest.php`
+- wm-package: `docs/features/9180-denominazione-non-modificabile-in-istanza/`
+- forestas: solo il puntatore del submodule `wm-package`, dopo il merge del package

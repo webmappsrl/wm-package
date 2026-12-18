@@ -1,5 +1,5 @@
 > Ticket: oc:9180
-> Stato: approvato il 2026-12-18
+> Stato: seguito senza divergenze; il Task 4 si fa dopo il merge del package
 
 # Denominazione modificabile sulle istanze d'ufficio — piano di implementazione
 
