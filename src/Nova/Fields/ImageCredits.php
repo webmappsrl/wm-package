@@ -39,6 +39,21 @@ final class ImageCredits
     }
 
     /**
+     * Gli stessi campi per una Resource che ha il media come modello, la pagina «Media» di Nova
+     * (oc:9190): leggono e scrivono le custom properties con il percorso JSON (`custom_properties->…`),
+     * lasciando com'è il resto delle custom properties.
+     *
+     * @return list<Text>
+     */
+    public static function resourceFields(): array
+    {
+        return array_map(
+            fn (Text $field) => Text::make($field->name, 'custom_properties->'.$field->attribute)->hideFromIndex()->nullable(),
+            self::fields()
+        );
+    }
+
+    /**
      * I tre valori di una foto, `null` se mancano o sono vuoti. La didascalia può essere una
      * stringa o un oggetto con le lingue: wm-core la passa a `wmtrans`, che accetta entrambi.
      *
