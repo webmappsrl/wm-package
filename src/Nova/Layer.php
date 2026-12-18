@@ -25,6 +25,7 @@ use Wm\WmPackage\Nova\Cards\ApiLinksCard\LayerApiLinksCard;
 use Wm\WmPackage\Nova\Cards\LayerAnalytics\LayerAnalyticsCard;
 use Wm\WmPackage\Nova\Concerns\BuildsTaxonomyFields;
 use Wm\WmPackage\Nova\Fields\FeatureCollectionMap\src\FeatureCollectionMap;
+use Wm\WmPackage\Nova\Fields\ImageCredits;
 use Wm\WmPackage\Nova\Fields\LayerFeatures\LayerFeatures;
 use Wm\WmPackage\Nova\Fields\PropertiesPanel;
 use Wm\WmPackage\Nova\Filters\AppFilter;
@@ -189,7 +190,8 @@ class Layer extends AbstractGeometryResource
             BelongsTo::make(__('Owner'), 'layerOwner', User::class)
                 ->nullable()
                 ->searchable(),
-            Images::make(__('Image'), 'default'),
+            // Didascalia, autore e crediti come le foto di tracce e POI: escono nel config.json (oc:9190)
+            Images::make(__('Image'), 'default')->customPropertiesFields(ImageCredits::fields()),
             Images::make(__('Logo'), 'logo')
                 ->singleMediaRules(['mimes:png,webp', 'dimensions:ratio=1/1']),
             PropertiesPanel::makeWithModel(__('Properties'), 'properties', $this, true)->collapsible(),

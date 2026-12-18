@@ -55,6 +55,7 @@
       <exclude>tests/Feature/LayerLogoMediaTest.php</exclude>
       <exclude>tests/Feature/LayerMediaObserverTest.php</exclude>
       <exclude>tests/Feature/LayerServiceCreateFromTaxonomyWhereTest.php</exclude>
+      <exclude>tests/Feature/Media/MediaSearchTest.php</exclude>
       <exclude>tests/Feature/Nova/AbstractUserResourceImpersonateTest.php</exclude>
       <exclude>tests/Feature/Nova/AbstractUserResourceSurnameFieldTest.php</exclude>
       <exclude>tests/Feature/Nova/Actions/BulkEditActionFeatureTest.php</exclude>
@@ -74,6 +75,7 @@
       <exclude>tests/Feature/Nova/FeatureCollectionUploadTest.php</exclude>
       <exclude>tests/Feature/Nova/Fields/FlexibleTranslatableTest.php</exclude>
       <exclude>tests/Feature/Nova/FlexibleTranslatableInFlexibleLayoutTest.php</exclude>
+      <exclude>tests/Feature/Nova/ImageCreditsNovaFieldsTest.php</exclude>
       <exclude>tests/Feature/Nova/InfoBoxItemRepeatableTest.php</exclude>
       <exclude>tests/Feature/Nova/LayerConfigDetailInfoBoxTest.php</exclude>
       <exclude>tests/Feature/Nova/LayerConfigDetailPreviewLanguageSwitchTest.php</exclude>
@@ -162,6 +164,7 @@
       <file>tests/Feature/LayerLogoMediaTest.php</file>
       <file>tests/Feature/LayerMediaObserverTest.php</file>
       <file>tests/Feature/LayerServiceCreateFromTaxonomyWhereTest.php</file>
+      <file>tests/Feature/Media/MediaSearchTest.php</file>
       <file>tests/Feature/Nova/AbstractUserResourceImpersonateTest.php</file>
       <file>tests/Feature/Nova/AbstractUserResourceSurnameFieldTest.php</file>
       <file>tests/Feature/Nova/Actions/BulkEditActionFeatureTest.php</file>
@@ -180,6 +183,7 @@
       <file>tests/Feature/Nova/FeatureCollectionUploadTest.php</file>
       <file>tests/Feature/Nova/Fields/FlexibleTranslatableTest.php</file>
       <file>tests/Feature/Nova/FlexibleTranslatableInFlexibleLayoutTest.php</file>
+      <file>tests/Feature/Nova/ImageCreditsNovaFieldsTest.php</file>
       <file>tests/Feature/Nova/InfoBoxItemRepeatableTest.php</file>
       <file>tests/Feature/Nova/LayerConfigDetailInfoBoxTest.php</file>
       <file>tests/Feature/Nova/LayerConfigDetailPreviewLanguageSwitchTest.php</file>
