@@ -1,5 +1,5 @@
 > Ticket: oc:9190
-> Stato: approvata il 2026-12-18
+> Stato: chiusa il 2026-12-18 · approvata il 2026-12-18
 
 # Foto delle aree territoriali: crediti in Nova e ricerca delle foto
 
@@ -51,22 +51,41 @@ parola per parola e anche nella didascalia, sia in «scegli un file esistente» 
 
 - <a id="r1"></a>**R1** — In Nova la foto di un Layer si corregge con didascalia, autore e crediti,
   con gli stessi campi delle foto di sentieri e POI.
+  - Verifica: [ImageCreditsNovaFieldsTest.php](../../../tests/Feature/Nova/ImageCreditsNovaFieldsTest.php) › `chiede didascalia, autore e crediti sulla foto di un Layer`
 - <a id="r2"></a>**R2** — Didascalia, autore e crediti scritti sulla foto di un layer, anche già
   caricata, arrivano in `media[0].custom_properties` del `config.json` dell'app senza altri passi.
   Un salvataggio che non cambia le custom properties, o di una foto che non è di un layer, non
   rigenera il `config.json` e non carica il modello della foto.
+  - Verifica: [LayerMediaObserverTest.php](../../../tests/Feature/LayerMediaObserverTest.php) › `dispatches UpdateAppConfigJob when the custom properties of a Layer media change`
+  - Verifica: [LayerMediaObserverTest.php](../../../tests/Feature/LayerMediaObserverTest.php) › `does not dispatch UpdateAppConfigJob when a Layer media is saved without custom property changes`
+  - Verifica: [LayerMediaObserverTest.php](../../../tests/Feature/LayerMediaObserverTest.php) › `does not load the model nor dispatch when the custom properties of a non-Layer media change`
+  - Verifica: a mano — agente, 2026-12-18: «Update Layer» nel browser sui layer 1, 50 e 12 dello shard locale, e il
+    `config.json` rigenerato da Horizon porta i valori in `MAP.layers[].media[].custom_properties` (notes.md, Task 5)
 - <a id="r3"></a>**R3** — La ricerca di «scegli un file esistente» non distingue maiuscole e
   minuscole e trova i file che hanno ogni parola del testo nel nome, nel nome del file o nella
   didascalia, scritta come testo o per lingua: «nuraghe muschiu» trova `Nuraghe_20Muschiu`. `%` e
   `_` restano jolly come nella ricerca di oggi. I risultati vanno dal più recente. Senza testo
   l'elenco è quello di oggi, e le collection nascoste restano nascoste. Ogni file che la ricerca di
   oggi trova, la nuova lo trova ancora.
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `trova i nomi importati con _20 cercando le parole, con qualsiasi maiuscola`
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `vuole ogni parola, in nome, nome del file o didascalia`
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `trova le parole accentate nella didascalia, testo o per lingua`
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `tiene i jolly % e _ del LIKE di prima`
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `trova ogni foto che trovava la ricerca di prima`
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `mette prima le foto più recenti`
+  - Verifica: [MediaSearchTest.php](../../../tests/Feature/Media/MediaSearchTest.php) › `risponde a «scegli un file esistente» con search(), senza le collection nascoste`
 - <a id="r4"></a>**R4** — La pagina «Media» di Nova cerca con la stessa regola di [R3](#r3), e per
   id come oggi, e permette di correggere didascalia, autore e crediti di ogni foto, con gli stessi
   campi di [R1](#r1).
+  - Verifica: [ImageCreditsNovaFieldsTest.php](../../../tests/Feature/Nova/ImageCreditsNovaFieldsTest.php) › `mostra didascalia, autore e crediti nella pagina «Media»`
+  - Verifica: [ImageCreditsNovaFieldsTest.php](../../../tests/Feature/Nova/ImageCreditsNovaFieldsTest.php) › `salva i crediti dalla pagina «Media» senza toccare le altre custom properties`
+  - Verifica: [ImageCreditsNovaFieldsTest.php](../../../tests/Feature/Nova/ImageCreditsNovaFieldsTest.php) › `cerca nella pagina «Media» per parole e per id`
 - <a id="r5"></a>**R5** — Un utente con ruolo Editor modifica didascalia, autore e crediti delle foto
   di sentieri e POI della sua app (verifica nello shard forestas, dove il cliente dice di non
   riuscirci). Se non ci riesce, la causa entra in questo lavoro.
+  - Verifica: a mano — agente, 2026-12-18: Playwright nello shard locale come l'Editor proprietario dell'app, autore
+    scritto sulle foto del POI 1 e del sentiero 1 con «Update EC Poi» e «Update EC Track» (risposta 200) e salvato nel
+    database (notes.md, Task 5)
 
 ## Rischi
 
@@ -106,7 +125,8 @@ parola per parola e anche nella didascalia, sia in «scegli un file esistente» 
 - `src/Models/Media.php` — `search()` per la libreria, e la regola di ricerca riusata dalla pagina
   «Media»;
 - `src/Nova/Media.php` — ricerca e campi di didascalia, autore e crediti;
-- test in `tests/Feature` (observer, ricerca, campi del Layer e della pagina «Media»), CHANGELOG.
+- test in `tests/Feature` (observer, ricerca, campi del Layer e della pagina «Media»), CHANGELOG;
+- `docs/knowledge/media-e-avatar.md` — campi della foto sul Layer e ricerca delle foto.
 
 Ordine di rilascio: questo package per primo; `wp-package` e `wp-forestas` leggono i crediti dal
 `config.json` e funzionano anche prima, con i crediti vuoti.

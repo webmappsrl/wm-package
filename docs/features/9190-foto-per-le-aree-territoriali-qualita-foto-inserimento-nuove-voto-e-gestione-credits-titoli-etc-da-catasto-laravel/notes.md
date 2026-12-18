@@ -25,7 +25,9 @@ Nessuna.
   testo cercato: il test lo controlla.
 - **Misura** (prevista dal piano), `EXPLAIN ANALYZE` in sola lettura il 18/12/2026, per query: forestas
   produzione (5.620 media) 26-28 ms con una o tre parole; anche camminiditalia produzione (4.705)
-  8-12 ms e osm2cai2 UAT (14.912) 45-51 ms. Le didascalie sono tutte testo o assenti in ogni shard
+  8-12 ms e osm2cai2 UAT (14.912) 45-51 ms. Sono i tempi del codice finale: quelli del rischio «Ricerca
+  più lenta» dell'overview (forestas fino a 20-25 ms, osm2cai 44 ms) erano la misura fatta prima
+  dell'espressione sulla didascalia; il caso peggiore resta sotto i 90 ms dell'overview. Le didascalie sono tutte testo o assenti in ogni shard
   raggiungibile (forestas 5.274 testo e 346 assenti; maphub, camminiditalia e osm2cai2 tutte
   assenti).
 
@@ -86,6 +88,16 @@ Nessuno.
 ### 2026-12-18 — Un branch per oc:9190, oc:9195 e il timer di oc:9135
 - **Decide:** dev
 - **Perché:** ticket urgenti del cliente, rilasciati insieme; un commit per ticket.
+
+## Informazioni per altri ticket
+
+### oc:9183 — «Add Existing Media» che non trova «Miali»
+- **La prima richiesta è risolta da [R3](overview.md#r3).** In produzione (sola lettura, 18/12/2026)
+  la ricerca della libreria fa un `LIKE` su nome e nome del file: «Miali» trova 9 foto, «miali» 0,
+  «Santu Miali» 0, perché nei nomi gli spazi sono `_20`. Con `Media::search()`, in locale:
+  «Miali» e «miali» 10 (la decima dalla didascalia), «santu miali» 3, «S. Miali» 7.
+- **La seconda, almeno un'immagine obbligatoria sulla traccia, non si fa**: decisione del dev del
+  18/12/2026.
 
 ## Follow-up
 

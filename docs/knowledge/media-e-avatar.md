@@ -136,6 +136,8 @@ Cosa tiene della ricerca di prima, e perché:
   trova ancora (il test `MediaSearchTest` lo controlla su testi con `_`, `%` e spazi).
 - **I nomi importati con `_20` al posto dello spazio** (`Nuraghe_20Muschiu.jpg`) si trovano
   scrivendo le parole («nuraghe muschiu»), perché ogni parola si cerca da sola.
+- **Maiuscole e minuscole non contano più**: il `LIKE` di prima le distingueva, e in produzione
+  «miali» non trovava nessuna delle 9 foto con «Miali» nel nome (18/12/2026, segnalato in oc:9183).
 - **La didascalia si legge come `jsonb`**: un testo esce con le lettere accentate vere (PHP le
   salva come `\u00e0` nel JSON della colonna, e un `ILIKE` sul testo grezzo non troverebbe
   «località»); un oggetto per lingua si legge con i soli valori, così «it» ed «en» non diventano
