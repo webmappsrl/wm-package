@@ -65,6 +65,13 @@ class TrailApplication extends MultiLineString
     protected $table = 'trail_applications';
 
     /**
+     * Il valore di `source` delle istanze d'ufficio, quelle che l'operatore
+     * crea dal form di Nova (lo scrive la Resource in beforeCreate()). Le
+     * altre arrivano dal canale API con `source = 'api'` (oc:9180).
+     */
+    public const SOURCE_OFFICE = 'office';
+
+    /**
      * Il file caricato dall'utente, conservato tale e quale: la geometria in
      * colonna riceve la quota del nostro DEM, e questo resta il riferimento
      * di cio' che e' stato dichiarato.
