@@ -12,7 +12,7 @@ use Wm\WmPackage\TrailRegistry\Models\TrailRegistryCodeEvent;
 
 // config for Wm/WmPackage
 return [
-    'version' => '1.6.3', // x-release-please-version
+    'version' => '1.7.0', // x-release-please-version
     'shard_name' => env('SHARD_NAME', env('APP_NAME')),
     'analytics_shard_name' => env('ANALYTICS_SHARD_NAME'),
     // oc:8997: versioni del JSON della traccia scritte su wmfe, in ordine, separate da virgola.
