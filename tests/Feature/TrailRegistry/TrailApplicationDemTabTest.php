@@ -21,6 +21,14 @@ function resourceFor(TrailApplicationStatus $status): TrailApplicationResource
     return new TrailApplicationResource(TrailApplicationModel::factory()->create(['status' => $status]));
 }
 
+function resourceForSource(string $source, TrailApplicationStatus $status = TrailApplicationStatus::UnderReview): TrailApplicationResource
+{
+    return new TrailApplicationResource(TrailApplicationModel::factory()->create([
+        'source' => $source,
+        'status' => $status,
+    ]));
+}
+
 it('estende la base geometrica del sentiero', function () {
     expect(is_subclass_of(TrailApplicationResource::class, AbstractGeometryResource::class))->toBeTrue();
 });
@@ -33,12 +41,24 @@ it('si modifica solo in istruttoria', function () {
         ->and(resourceFor(TrailApplicationStatus::Rejected)->authorizedToUpdate($request))->toBeFalse();
 });
 
-it('il form di modifica contiene solo i nove valori manuali', function () {
-    $fields = collect(resourceFor(TrailApplicationStatus::UnderReview)->fieldsForUpdate(NovaRequest::create('/')))
+it('il form di modifica di un istanza dello sportello contiene solo i nove valori manuali', function () {
+    // Il nome di un'istanza arrivata dallo sportello lo consegna lo sportello:
+    // da Nova non si corregge (oc:9180).
+    $fields = collect(resourceForSource('api')->fieldsForUpdate(NovaRequest::create('/')))
         ->map(fn (Field $f) => $f->attribute);
 
     expect($fields)->toHaveCount(9)
         ->and($fields->every(fn ($a) => str_starts_with($a, 'properties->manual_data->')))->toBeTrue();
+});
+
+it('il form di modifica di un istanza d ufficio contiene la denominazione e i nove valori manuali', function () {
+    $fields = collect(resourceForSource('office')->fieldsForUpdate(NovaRequest::create('/')));
+    $attributes = $fields->map(fn (Field $f) => $f->attribute);
+
+    expect($attributes)->toHaveCount(10)
+        ->and($attributes->first())->toBe('name')
+        ->and($attributes->slice(1)->every(fn ($a) => str_starts_with($a, 'properties->manual_data->')))->toBeTrue()
+        ->and($fields->first()->rules)->toBe(['required', 'max:255']);
 });
 
 it('ogni valore manuale ha le regole decise per il suo campo', function () {

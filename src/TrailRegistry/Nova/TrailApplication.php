@@ -77,10 +77,11 @@ class TrailApplication extends AbstractGeometryResource
     }
 
     /**
-     * Si modifica solo in istruttoria, e solo nei valori manuali del tab DEM
-     * (vedi fieldsForUpdate): la traccia non cambia, quindi non cambiano
-     * settore e prefisso del codice gia' comunicato. Approvata o respinta,
-     * l'istanza e' uno storico (oc:8571).
+     * Si modifica solo in istruttoria, e solo nei campi di fieldsForUpdate():
+     * i valori manuali del tab DEM e, sulle istanze d'ufficio, la
+     * denominazione. La traccia non cambia, quindi non cambiano settore e
+     * prefisso del codice gia' comunicato. Approvata o respinta, l'istanza e'
+     * uno storico (oc:8571, oc:9180).
      *
      * Ridefinisce il metodo del trait HidesWhenTrailRegistryDisabled, quindi
      * vanno rifatti qui sia il controllo del dominio spento sia la regola dei
@@ -341,9 +342,32 @@ class TrailApplication extends AbstractGeometryResource
         ));
     }
 
+    /**
+     * Il form di modifica, aperto solo in istruttoria (authorizedToUpdate()).
+     *
+     * La denominazione c'e' solo sulle istanze d'ufficio: quella di un'istanza
+     * arrivata dallo sportello la consegna lo sportello, e correggerla qui
+     * farebbe divergere i due fascicoli. La geometria non c'e' mai: cambiarla
+     * puo' cambiare settore e prefisso del codice riservato (oc:8571, oc:9180).
+     *
+     * @return array<int, Field>
+     */
     public function fieldsForUpdate(NovaRequest $request): array
     {
+        if ($this->resource->source === TrailApplicationModel::SOURCE_OFFICE) {
+            return [$this->designationField(), ...$this->manualDemFields()];
+        }
+
         return $this->manualDemFields();
+    }
+
+    /**
+     * Lo stesso Field nel form di creazione e in quello di modifica, perche'
+     * le regole non si sdoppino (oc:9180).
+     */
+    protected function designationField(): Text
+    {
+        return Text::make(__('Designation'), 'name')->rules('required', 'max:255');
     }
 
     /**
@@ -360,7 +384,7 @@ class TrailApplication extends AbstractGeometryResource
     public function fieldsForCreate(NovaRequest $request): array
     {
         return [
-            Text::make(__('Designation'), 'name')->rules('required', 'max:255'),
+            $this->designationField(),
 
             File::make(__('Geometry (GPX or GeoJSON)'), 'geometry')
                 ->acceptedTypes('.gpx,.geojson,.json,application/gpx+xml,application/geo+json,application/json,text/xml')
@@ -406,7 +430,7 @@ class TrailApplication extends AbstractGeometryResource
     {
         assert($model instanceof TrailApplicationModel);
 
-        $model->source = 'office';
+        $model->source = TrailApplicationModel::SOURCE_OFFICE;
         $model->status = TrailApplicationStatus::UnderReview;
         $model->user_id = $request->user()->id;
     }
