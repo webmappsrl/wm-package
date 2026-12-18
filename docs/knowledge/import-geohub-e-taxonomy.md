@@ -76,6 +76,34 @@ mano con lo stesso identifier (oc:8486).
 - Altri campi json delle tracce sono ancora copiati grezzi nel mapping, e non sono verificati:
   vedi `config/wm-geohub-import.php`.
 
+### Import GeoHub: campi vuoti presi dai dati collegati (oc:8680)
+
+- Su Geohub un POI o una traccia con `out_source_feature_id` mostra, per alcuni campi vuoti, il
+  valore dei `tags` della riga di `out_source_features` collegata (`EcPoi::setOutSourceValue()`,
+  `EcTrack::setOutSourceValue()`): il campo salvato resta vuoto, il testo si calcola a ogni lettura.
+  L'import lo fa una volta sola, in `GeohubImportService::fetchData()` tramite
+  `applyOutSourceFallback()`, e salva in `properties` il valore preso dai `tags`.
+- Si accende per entità con la chiave `out_source_fallback` del mapping in
+  `config/wm-geohub-import.php`: su `ec_poi` `description` ed `excerpt`, su `ec_track` anche `from`
+  e `to`, con `strip_tags` sull'excerpt preso dai `tags` come fa Geohub nelle tracce. Le altre
+  entità che passano da `fetchData()` (app, layer, media, UGC, tassonomie) non hanno la chiave e
+  non cambiano.
+- «Vuoto» è la regola di Geohub (`isReallyEmpty()`): null, stringa vuota, array vuoto, oppure
+  array la cui **prima** lingua è vuota; in quel caso il campo si sostituisce per intero, anche se
+  altre lingue avevano un testo. Il controllo si fa sul dato grezzo, prima di
+  `DataTransformer::jsonToArray()`, che toglie le lingue vuote e farebbe risultare pieno
+  `{"it":"","en":"Hello"}`.
+- Un valore preso dai `tags` non si distingue più, su Maphub, da uno salvato su Geohub; se i `tags`
+  cambiano su Geohub, Maphub li riceve solo con un nuovo import.
+- Dopo un reimport le tracce già pubblicate mostrano ancora i dati vecchi: l'import non riscrive il
+  loro JSON su wmfe né l'indice di ricerca. Vanno lanciate l'Action «Update Tracks on AWS» sulla
+  scheda dell'App e la rigenerazione dell'indice.
+- L'excerpt di una traccia non ha un limite di lunghezza. Fino a oc:8680 `EcTrackObserver::saving()`
+  lo tagliava a 255 byte con `substr()`: i testi presi dai `tags` sono spesso più lunghi, e un taglio
+  dentro una lettera accentata lanciava `JsonEncodingException`. In Nova l'observer gira dopo il
+  commit (`$afterCommit`): i dati si salvavano, ma l'utente vedeva un errore e la traccia non si
+  ripubblicava.
+
 ### Import GeoHub: cosa resta degli observer (oc:8677)
 
 L'import salva con `persistQuietly()`, senza eventi Eloquent. Della logica degli observer applica
@@ -87,6 +115,47 @@ stringa nella lingua corrente subito dopo, come faceva già prima. A differenza 
 recupera a fine batch (vedi `dispatchAfterEcImportBatch()`). Le colonne dell'app (`poi_searchables`,
 `track_searchables` e le altre in comune con Geohub) le copia `ImportAppJob::transformData()` per
 nome di colonna, senza passare dal mapping `fields` del config.
+
+### Import GeoHub: quali media arrivano (oc:8678)
+
+- Con la dipendenza `ec_media`, `GeohubImportService::getEcMediaIdsForApp()` sceglie copertina
+  (`feature_image`) e galleria (`ec_media_ec_track`) delle tracce dell'utente dell'app o nei suoi
+  layer, e copertina (`ec_pois.feature_image`) e galleria (`ec_media_ec_poi`) dei POI con lo stesso
+  `user_id` con cui `ImportAppJob` sceglie i POI da importare. Fino a oc:8678 i POI non c'erano:
+  arrivavano solo le loro immagini usate anche da una traccia.
+- L'app si cerca per `user_id` e si prende la prima trovata: se su Geohub l'utente ha più app, i
+  layer considerati possono essere quelli di un'altra.
+- Restano fuori dalla selezione i media dei layer, sia la copertina (`layers.feature_image`) sia la
+  galleria (`ec_media_layer`), e la galleria delle tracce senza copertina, perché
+  `getTrackIdsFromMediaIds()` trova le tracce partendo dalle copertine. Un media selezionato per
+  un'altra via si collega comunque anche ai layer.
+- Lo scoping delle tassonomie (`getUsedTaxonomyGeohubIdsForApp()`, oc:8094) riusa la stessa
+  selezione: un'app porta anche le tassonomie agganciate ai media dei suoi POI.
+- Un media si collega a ogni POI, traccia e layer che su Geohub lo usa; per ognuno si prende il
+  primo modello locale con quel `properties->geohub_id`
+  (`EcMediaImportService::findEcMediaRelatedModels()`). Se non ne trova nessuno il job registra
+  l'errore «No related model found for EC Media» e risulta completato: `ImportEcMediaJob` cattura
+  ogni eccezione, quindi un batch con 0 job falliti non dimostra che tutte le immagini siano
+  arrivate. Va guardato il log `wm-package-failed-jobs`: le immagini perse per un errore di rete si
+  recuperano rilanciando lo stesso comando. Il modello manca quando il batch
+  dei media gira prima di quello dei POI (vedi «Ordine e transazioni») e quando un consumer importa
+  `ec_media` senza `ec_poi` (per esempio lo script `01-import-app-from-geohub.sh` di osm2cai2, che
+  sta fuori da questo repo).
+- Per dare le immagini a POI già importati si rilancia solo
+  `wm:import-from-geohub app <id> --dependencies=ec_media`: un media con lo stesso `geohub_id` già
+  presente sul modello si aggiorna, non si duplica. Una copertina che è anche in galleria su Geohub
+  diventa un solo media locale, con `order_column = 0`. Per la galleria l'import non imposta un
+  ordine: solo la copertina ha `order_column = 0`.
+- **Dopo quel comando vanno ripubblicate le tracce**, con l'Action «Update Tracks on AWS» sulla
+  scheda dell'App. A fine batch si rigenera solo `pois.geojson`, che l'app legge per i POI aperti
+  dalla mappa; per un POI aperto da una traccia legge invece `related_pois` dal JSON della traccia su
+  wmfe (`EcTrackPropertiesBuilder`), e l'import non lo riscrive: lì le immagini mancano finché la
+  traccia non viene ripubblicata.
+- **Quel comando non tocca solo i media**: prima delle dipendenze rifà l'import dell'App. Le colonne
+  in comune con Geohub, compresa la home (`config_home`), tornano ai valori di Geohub e il
+  `config.json` si ripubblica subito. Sui media già importati riscrive tutte le `custom_properties`:
+  didascalia, autore e credits scritti in Nova (`ImageCredits`) si perdono. Su un'app già lavorata in
+  Nova va controllato prima cosa c'è da salvare.
 
 ### Import da OSM
 
@@ -147,6 +216,14 @@ minimale. `EcTrackRowProcessor` non è affetto, non usa `setTranslation` per il 
 
 ## Come ci siamo arrivati
 
+- **Tutti i campi che Geohub ricava dai `tags`** (oc:8680, non fatto): sulle tracce Geohub ne
+  ricava 18 (anche `distance`, `ascent`, `ref`, `cai_scale`, `difficulty`, `related_url`…). Il
+  ticket chiedeva solo testo breve, descrizione, partenza e arrivo, e la dev ha tenuto quei 4; gli
+  altri restano un possibile ticket a parte. Attenzione: i 9 campi calcolati dal DEM (`distance`,
+  `ascent`, `descent`, `ele_*`, `duration_*`) non si possono aggiungere a `fields` e basta, perché al
+  ricalcolo `EcTrackService::updateManualData()` li copierebbe in `manual_data` come correzioni
+  manuali. Allo stesso modo Geohub toglie l'HTML da **ogni**
+  excerpt di traccia, l'import solo da quello preso dai `tags`.
 - **Due copie della logica di `related_url`** (oc:8679, superata): nel primo ciclo
   `DataTransformer::relatedUrlToArray` copiava `EcPoiRowProcessor::normalizeRelatedUrlToAssoc`, con
   un commento incrociato, per non toccare l'import Excel. La review dell'overview l'ha scartata:

@@ -23,6 +23,7 @@ use Sentry\State\Scope;
 use Spatie\Backup\Config\Config as BackupConfig;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Spatie\MediaLibrary\Conversions\FileManipulator;
 use Symfony\Component\Finder\Finder;
 use Tymon\JWTAuth\Providers\LaravelServiceProvider;
 use Wm\WmPackage\Commands\PrintCleanupCommand;
@@ -64,6 +65,7 @@ use Wm\WmPackage\Services\Print\Contracts\MapRenderer;
 use Wm\WmPackage\Services\Print\FakeMapRenderer;
 use Wm\WmPackage\Services\Print\HttpMapRenderer;
 use Wm\WmPackage\Services\TaxonomyWhereDisplayService;
+use Wm\WmPackage\Support\MediaLibrary\FinfoTolerantFileManipulator;
 use Wm\WmPackage\Tests\Feature\OptionalDomainRegistrationTest;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication as TrailApplicationModel;
 use Wm\WmPackage\TrailRegistry\Models\TrailRegistryAnomaly as TrailRegistryAnomalyModel;
@@ -89,6 +91,9 @@ class WmPackageServiceProvider extends PackageServiceProvider
         $this->app->bind(HitsIteratorAggregate::class, ElasticSearchHitsIteratorAggregate::class);
 
         $this->app->scoped(TaxonomyWhereDisplayService::class);
+
+        // Conversion tolleranti al warning di finfo di certe foto (oc:9141)
+        $this->app->bind(FileManipulator::class, FinfoTolerantFileManipulator::class);
 
         // Renderer delle mappe di stampa: scelto al resolve in base a `map_service.driver`
         $this->app->bind(

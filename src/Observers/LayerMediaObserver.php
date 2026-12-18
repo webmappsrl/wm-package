@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Observers;
 
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Log;
 use Wm\WmPackage\Jobs\UpdateAppConfigJob;
 use Wm\WmPackage\Models\Layer;
@@ -30,6 +31,24 @@ class LayerMediaObserver
 
     public function created(Media $media): void
     {
+        $this->dispatchIfLayerMedia($media);
+    }
+
+    /**
+     * Didascalia, autore e crediti scritti in Nova su una foto già caricata (oc:9190): la libreria
+     * ebess li salva con un `save()` sul media. Prima si guarda se sono cambiate le custom properties,
+     * poi se la foto è di un Layer leggendo solo `model_type`: un salvataggio qualsiasi di un media
+     * qualsiasi (conversioni, ordine, foto di POI e tracce) non carica il modello e non accoda nulla.
+     */
+    public function updated(Media $media): void
+    {
+        if (! $media->wasChanged('custom_properties')) {
+            return;
+        }
+        $class = Relation::getMorphedModel($media->model_type) ?? $media->model_type;
+        if (! is_a($class, Layer::class, true)) {
+            return;
+        }
         $this->dispatchIfLayerMedia($media);
     }
 

@@ -86,10 +86,21 @@ Didascalia, autore e credits di una foto stanno nelle custom properties del medi
 `caption`, `author` e `credits` (`Wm\WmPackage\Nova\Fields\ImageCredits`, oc:8959). La tabella
 `media` non ha colonne per questi dati, e il package li scrive e li legge solo lì:
 
-- **In Nova** il campo immagini di `AbstractEcResource` (collection `default`, tracce e POI) li fa
-  scrivere su ogni foto con `customPropertiesFields(ImageCredits::fields())`. Uno shard con un suo
-  campo immagini usa gli stessi campi, con lo stesso metodo: forestas lo fa nei campi media di
-  tracce, POI ed enti.
+- **In Nova** il campo immagini di `AbstractEcResource` (collection `default`, tracce e POI) e
+  quello della Resource `Layer` (oc:9190) li fanno scrivere su ogni foto con
+  `customPropertiesFields(ImageCredits::fields())`: la matita sulla foto apre la finestra con i tre
+  campi, e il valore si salva con il salvataggio della risorsa. Uno shard con un suo campo immagini
+  usa gli stessi campi, con lo stesso metodo: forestas lo fa nei campi media di tracce, POI ed enti.
+  La pagina «Media» di Nova li mostra e li fa modificare con `ImageCredits::resourceFields()`, che
+  scrivono nelle custom properties con il percorso JSON (`custom_properties->author`) e lasciano
+  com'è il resto (le chiavi dell'import, per esempio).
+- **La foto di un layer esce nel `config.json`** con tutto il media (`MAP.layers[].media`, custom
+  properties comprese; senza custom properties la chiave è una lista vuota `[]`), e
+  `feature_image` resta l'URL della miniatura 400×200. Il `config.json` si rigenera quando cambiano
+  le custom properties di una foto di un layer (`LayerMediaObserver::updated()`): l'observer
+  guarda prima `wasChanged('custom_properties')`, poi la classe in `model_type`, quindi gli altri
+  salvataggi di media (conversioni, ordine, foto di POI e tracce) non caricano il modello e non
+  accodano nulla (oc:9190).
 - **In uscita** ogni foto li porta accanto a `id`, `url` e `thumbnail`: `MediaResource`
   (`feature_image` e `image_gallery` del file della traccia su AWS e di `EcPoiResource`) e
   `GeoJsonService` (`feature_image` e `image_gallery` di `getGeojson()`). Un valore assente o
@@ -104,6 +115,39 @@ dettaglio, per id del media (`properties.forestas.image_credits` di forestas): u
 sulla foto deve uscire con la foto, così chi la mostra non deve abbinare due elenchi. In più
 `JsonResource::filter()` trasforma in lista un array con chiavi tutte numeriche, quindi nel file su
 AWS la mappa per id perdeva gli id (oc:8959).
+
+### Ricerca delle foto
+
+`Media::scopeMatchingText()` trova le foto che hanno **ogni parola** del testo nel nome, nel nome
+del file o nella didascalia, senza distinguere maiuscole e minuscole (`ILIKE`), dal più recente
+(oc:9190). La usano due posti:
+
+- **«Scegli un file esistente»** dei campi immagine (`enableExistingMedia()`): il `MediaController`
+  della libreria ebess chiama `$mediaClass::search($text)` quando il modello ha il metodo statico
+  `search()`, e altrimenti fa un `LIKE` su nome e nome del file. `Media::search()` gli dà la
+  ricerca per parole; le collection nascoste (`hide-media-collections`) le toglie ancora la
+  libreria, dopo.
+- **La pagina «Media» di Nova** (`Nova\Media::applySearch()`): la stessa ricerca, più l'id quando
+  il testo è un numero, come la ricerca di Nova di prima (`$search` = id, name).
+
+Cosa tiene della ricerca di prima, e perché:
+
+- **I jolly `%` e `_` restano jolly**, come nel `LIKE`: un testo che prima trovava una foto la
+  trova ancora (il test `MediaSearchTest` lo controlla su testi con `_`, `%` e spazi).
+- **I nomi importati con `_20` al posto dello spazio** (`Nuraghe_20Muschiu.jpg`) si trovano
+  scrivendo le parole («nuraghe muschiu»), perché ogni parola si cerca da sola.
+- **Maiuscole e minuscole non contano più**: il `LIKE` di prima le distingueva, e in produzione
+  «miali» non trovava nessuna delle 9 foto con «Miali» nel nome (18/12/2026, segnalato in oc:9183).
+- **La didascalia si legge come `jsonb`**: un testo esce con le lettere accentate vere (PHP le
+  salva come `\u00e0` nel JSON della colonna, e un `ILIKE` sul testo grezzo non troverebbe
+  «località»); un oggetto per lingua si legge con i soli valori, così «it» ed «en» non diventano
+  parole cercabili.
+
+Tempi misurati il 18/12/2026 con `EXPLAIN ANALYZE` in sola lettura, per query (una ricerca ne fa
+due, il conteggio e la pagina): forestas produzione, 5.620 media, da circa 2 a 26-28 ms;
+camminiditalia produzione, 4.705 media, da 3 a 8-12 ms; osm2cai2 UAT, 14.912 media, da 6-11 a
+45-51 ms. Nessun indice: con quei numeri non serve, e un indice trigram andrebbe creato in ogni
+shard.
 
 ### Copiare un media su un altro modello
 
@@ -125,6 +169,57 @@ Sentieri (`TrailRegistryService`). Cosa fa e non fa `copy()`, e come lo compensa
   Postgres in `.claude/rules/job-e-import.md`). Ogni UgcPoi ora gira in un savepoint senza catch
   dentro la closure; i file già copiati si cancellano fuori, perché il rollback annulla le righe ma
   non lo storage.
+
+### Foto che non generano le miniature (finfo)
+
+**Sintomo.** Una foto il cui Exif fa fallire libmagic resta senza miniature: il job
+`PerformConversionsJob` finisce in `failed_jobs` con un `ErrorException` che inizia con
+`finfo_file(): Failed identify data`. Su forestas il messaggio finisce con
+`name use count (50) exceeded`. Il media esiste e l'originale si apre, ma `generated_conversions`
+è vuoto. Se la foto è in una traccia o in un POI, il file su wmfe contiene comunque gli URL delle
+miniature, che rispondono 404.
+
+**Cosa fa la correzione.** `Wm\WmPackage\Support\MediaLibrary\FinfoTolerantFileManipulator` è
+registrata nel container al posto del `FileManipulator` di medialibrary. Durante le conversion
+ignora solo l'`E_WARNING` che inizia con `finfo_file(): Failed identify data`; ogni altro errore va
+al gestore precedente. Copre sia il job in coda (`PerformConversionsJob`) sia le conversion
+sincrone. Le responsive images non sono coperte.
+
+**Cosa non fa.** Le foto che erano già fallite restano senza conversion: vanno rigenerate a mano.
+
+**Trovare gli id.**
+
+- Dai `failed_jobs`: i payload dei `PerformConversionsJob` la cui exception contiene
+  `finfo_file(): Failed identify data` portano l'id del media.
+- Dalla tabella `media`: i media immagine con `generated_conversions` vuoto. Comprende anche le
+  foto appena caricate le cui conversion sono ancora in coda: guardare a coda vuota.
+
+**Rigenerare.**
+
+```bash
+php artisan media-library:regenerate --ids=<id,…> --force
+```
+
+In produzione `--force` serve: il comando chiede conferma, e lanciato senza terminale (per esempio
+da `ssh … docker exec`) prende la risposta di default e si annulla senza rigenerare niente.
+
+Gli URL delle miniature nei file di tracce e POI su wmfe non cambiano dopo la rigenerazione:
+medialibrary costruisce l'URL della conversion dal percorso del file, quindi quei file non vanno
+riscritti.
+
+**Rotazione.** Con `spatie/image` precedente alla 3.9.10 l'Exif di quelle foto non viene letto, e
+quindi non c'è la rotazione automatica. Dalla 3.9.10 in poi (richiede PHP `^8.4`) l'Exif si
+recupera.
+
+**Limiti della correzione.**
+
+- Il warning si riconosce dall'inizio del messaggio: se libmagic cambia testo, la conversion torna a
+  fallire come prima della correzione, non con un errore nuovo.
+- Uno shard che registra nel container un suo `FileManipulator` sostituisce quello del package e
+  perde la correzione.
+- La classe sovrascrive `FileManipulator::performConversions()` di medialibrary 11.21.0: una 11.x
+  che ne cambiasse la firma darebbe un errore fatale al primo `composer update`, e la CI del
+  package, che risolve l'ultima 11.x, è il primo posto dove si vedrebbe. (oc:9141)
 
 ### Altro
 

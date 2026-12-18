@@ -93,7 +93,7 @@ questo file, perché vanno lette sempre.
 | Argomento | Cosa copre | Pagina |
 |---|---|---|
 | Analytics PostHog | filtro shard, coerenza KPI/classifica, limiti di HogQL | [docs/knowledge/analytics-posthog.md](docs/knowledge/analytics-posthog.md) |
-| Import GeoHub, OSM e tassonomie | le tre sorgenti, identifier, pivot, transazioni | [docs/knowledge/import-geohub-e-taxonomy.md](docs/knowledge/import-geohub-e-taxonomy.md) |
+| Import GeoHub, OSM e tassonomie | le tre sorgenti, identifier, campi JSON, campi vuoti presi dai dati collegati di Geohub, quali media arrivano, cosa rilanciare dopo un reimport, pivot, transazioni | [docs/knowledge/import-geohub-e-taxonomy.md](docs/knowledge/import-geohub-e-taxonomy.md) |
 | Campi Flexible e Translatable | `config_home`/`config_detail`, embed nel WYSIWYG | [docs/knowledge/campi-flexible-e-translatable.md](docs/knowledge/campi-flexible-e-translatable.md) |
 | Autorizzazione e ruoli | policy, super-admin, impersonation, throttle login | [docs/knowledge/autorizzazione-e-ruoli.md](docs/knowledge/autorizzazione-e-ruoli.md) |
 | App e `config.json` | theme, story share, preferiti, asset, filtro dei tipi di POI, immagine delle tassonomie nei caroselli della home e layout generati per famiglia | [docs/knowledge/configurazione-app-e-config-json.md](docs/knowledge/configurazione-app-e-config-json.md) |
@@ -125,6 +125,7 @@ questo file, perché vanno lette sempre.
 | Accendere una famiglia di tassonomia | come si accende sulle app senza staccare le altre: la regola dei `$ids` di `syncTaxonomiesForModel()` e i due errori opposti, uno dei quali stacca dodici famiglie | [docs/knowledge/installare-una-famiglia-di-tassonomia.md](docs/knowledge/installare-una-famiglia-di-tassonomia.md) |
 | Data di non accessibilità su EcTrack | quando `EcTrack` scrive `not_accessible_updated_at`, `static::saving` per le sottoclassi, i percorsi che non la scrivono (saveQuietly, GeoHub, upload Excel di default) | [docs/knowledge/8981-data-di-non-accessibilita-su-ectrack.md](docs/knowledge/8981-data-di-non-accessibilita-su-ectrack.md) |
 | Catene di job delle EcTrack | cosa accodano le catene di creazione, aggiornamento, DEM e inversione, la pubblicazione di ripiego quando un job fallisce, perché l'elevation chart è fuori dal flusso | [docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md](docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md) |
+| Cosa si modifica di un'istanza in Nova | form di edit della `TrailApplication` in istruttoria: valori manuali DEM, Denominazione solo sulle istanze d'ufficio, geometria mai, nome delle istanze dello sportello solo dal canale, niente storico | [docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md](docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md) |
 
 ## Procedure
 

@@ -495,7 +495,8 @@ modifica, cancellazione, Action) senza che lo shard debba ricordarsene.
   Nel dettaglio ci sono la mappa del codice dell'istanza (quello attivo, o l'ultimo se l'istanza è
   rifiutata) con la sua legenda — qui numero e profilo stanno sempre sulla traccia proposta, anche
   dopo l'approvazione, perché è quella che il gestore valuta (oc:8662) — il link al «File GPX/GeoJSON caricato» e il tab DEM. Si modifica
-  solo in istruttoria, e solo nei nove valori manuali del tab; l'index mostra le sei colonne di
+  solo in istruttoria: nei nove valori manuali del tab e, sulle istanze d'ufficio, nella
+  denominazione, mai nella geometria (oc:9180); l'index mostra le sei colonne di
   sempre. Come nasce e si calcola il DEM dell'istanza è in
   [docs/knowledge/dati-dem-e-valori-manuali.md](../knowledge/dati-dem-e-valori-manuali.md) (oc:8571).
 - **Anomalie** — sola lettura, con in testa una card che spiega la schermata

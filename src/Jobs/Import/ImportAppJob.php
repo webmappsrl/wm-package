@@ -417,7 +417,7 @@ class ImportAppJob extends BaseImportJob
                 // UGC content is authored by many different end users, not just the app owner.
                 return [[$entityForeignKey => $this->entityId], ['app_id' => $appId]];
             case 'ec_media':
-                // Per ec_media, importiamo i media associati ai track dell'app, non solo quelli dell'utente
+                // Per ec_media, importiamo i media associati a track e POI dell'app, non solo quelli dell'utente
                 return [null, ['app_id' => $appId, 'app_user_id' => $userId]]; // Gestiremo i media tramite relazioni
             case strpos($entityModelKey, 'taxonomy') !== false: // import only taxonomies actually used by this app (oc:8094)
                 return [['id' => $this->geohubImportService->getUsedTaxonomyGeohubIdsForApp($entityModelKey, $this->entityId, $userId)], []];

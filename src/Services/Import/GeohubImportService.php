@@ -204,7 +204,78 @@ class GeohubImportService
             throw new \Exception("{$tableName} with ID {$entityId} not found in geohub");
         }
 
+        return $this->applyOutSourceFallback($data, $this->getModelKeyForTable($tableName));
+    }
+
+    /**
+     * Ripiego sui dati collegati di Geohub (oc:8680).
+     *
+     * Geohub, quando mostra un POI o una traccia con out_source_feature_id, sostituisce i campi
+     * "davvero vuoti" con il valore dei tags della riga di out_source_features collegata
+     * (EcPoi::setOutSourceValue(), EcTrack::setOutSourceValue()); sull'excerpt delle tracce toglie
+     * poi l'HTML (EcTrack::getJson()). Qui si fa lo stesso sul dato grezzo, prima dei transformer:
+     * DataTransformer::jsonToArray() toglie le lingue vuote, e dopo di lui {"it":"","en":"…"} non
+     * risulterebbe più vuoto, mentre per Geohub lo è.
+     *
+     * Si accende per entità con la chiave 'out_source_fallback' del mapping
+     * (config/wm-geohub-import.php): 'fields' sono i campi da completare, 'strip_tags' quelli da
+     * cui togliere l'HTML quando il valore viene dai tags. Senza la chiave la riga resta com'è.
+     *
+     * @param  array  $data  La riga Geohub, come la restituisce fetchData()
+     * @param  string  $modelKey  La chiave del mapping (es. ec_poi, ec_track)
+     * @return array La riga, con i campi vuoti completati dai tags
+     */
+    public function applyOutSourceFallback(array $data, string $modelKey): array
+    {
+        $fallback = $this->importMapping[$modelKey]['out_source_fallback'] ?? null;
+        if (! is_array($fallback) || empty($data['out_source_feature_id'])) {
+            return $data;
+        }
+
+        $outSourceFeature = $this->dbConnection
+            ->table('out_source_features')
+            ->where('id', $data['out_source_feature_id'])
+            ->first(['tags']);
+        if (! $outSourceFeature) {
+            return $data;
+        }
+
+        $tags = is_string($outSourceFeature->tags)
+            ? json_decode($outSourceFeature->tags, true)
+            : (array) $outSourceFeature->tags;
+        if (! is_array($tags)) {
+            return $data;
+        }
+
+        $stripTags = $fallback['strip_tags'] ?? [];
+        foreach ($fallback['fields'] ?? [] as $field) {
+            if (! $this->isEmptyOnGeohub($data[$field] ?? null) || ! isset($tags[$field])) {
+                continue;
+            }
+
+            $value = $tags[$field];
+            if (in_array($field, $stripTags, true)) {
+                $value = is_array($value)
+                    ? array_map(fn ($text) => is_string($text) ? strip_tags($text) : $text, $value)
+                    : (is_string($value) ? strip_tags($value) : $value);
+            }
+
+            $data[$field] = $value;
+        }
+
         return $data;
+    }
+
+    /**
+     * Il campo è vuoto per Geohub? La regola è quella dell'helper isReallyEmpty(), uguale a Geohub
+     * EcTrack::isReallyEmpty() / EcPoi::isReallyEmpty(). Le stringhe JSON (i campi multilingua che
+     * handleTranslatableAttributes() non decodifica) si decodificano prima.
+     */
+    private function isEmptyOnGeohub(mixed $value): bool
+    {
+        $decoded = is_string($value) ? json_decode($value, true) : null;
+
+        return isReallyEmpty(is_array($decoded) ? $decoded : $value);
     }
 
     /**
@@ -316,15 +387,26 @@ class GeohubImportService
 
     public function getModelInstance(string $tableName): Model
     {
-        $mapping = collect($this->importMapping)->firstWhere('geohub_table', $tableName);
+        $modelClass = $this->importMapping[$this->getModelKeyForTable($tableName)]['namespace'];
 
-        if (! $mapping) {
+        return new $modelClass;
+    }
+
+    /**
+     * La chiave del mapping (es. ec_track) della tabella Geohub.
+     *
+     * @throws \InvalidArgumentException Se la tabella non è mappata
+     */
+    private function getModelKeyForTable(string $tableName): string
+    {
+        $modelKey = collect($this->importMapping)
+            ->search(fn (array $mapping) => ($mapping['geohub_table'] ?? null) === $tableName);
+
+        if ($modelKey === false) {
             throw new \InvalidArgumentException("No model mapping found for table: {$tableName}");
         }
 
-        $modelClass = $mapping['namespace'];
-
-        return new $modelClass;
+        return $modelKey;
     }
 
     // ------------------------------------------------------------------
@@ -395,7 +477,7 @@ class GeohubImportService
         $connection = $this->dbConnection->table($this->importMapping[$modelKey]['geohub_table']);
 
         if (! $wheres) {
-            // Caso speciale per ec_media: importiamo solo i media associati ai track dell'app
+            // Caso speciale per ec_media: importiamo solo i media associati a track e POI dell'app
             if ($modelKey === 'ec_media' && isset($data['app_user_id'])) {
                 $this->logger->info("🔍 Calling getEcMediaIdsForApp with app_user_id: {$data['app_user_id']}");
 
@@ -417,7 +499,9 @@ class GeohubImportService
     }
 
     /**
-     * Get the IDs of ec_media associated with tracks of the current app
+     * Get the IDs of ec_media associated with tracks and pois of the current app:
+     * feature_image of the tracks (of the app user or in the app layers) and gallery of the ones
+     * that have a feature_image, feature_image and gallery of the pois of the app user (oc:8678).
      *
      * @param  int  $appUserId  The user ID of the app
      * @return array The IDs of ec_media to import
@@ -453,10 +537,10 @@ class GeohubImportService
         // Combina i due array
         $allAppTracks = array_unique(array_merge($appTracks, $appTracksViaRelation));
 
+        // Senza tracce con copertina le query sui media delle tracce restituiscono liste vuote,
+        // ma i media dei POI vanno cercati comunque (oc:8678): niente ritorno anticipato.
         if (empty($allAppTracks)) {
             $this->logger->info("No tracks with feature_image found for app user {$appUserId}");
-
-            return [];
         }
 
         // Trova tutti i media associati a questi track (feature_image)
@@ -485,10 +569,31 @@ class GeohubImportService
             ->pluck('feature_image')
             ->toArray();
 
-        // Combina tutti i media
-        $allMediaIds = array_unique(array_merge($mediaIds, $mediaViaRelation, $featureImageMedia));
+        // Copertina e galleria dei POI dell'app (oc:8678), con lo stesso criterio con cui
+        // ImportAppJob sceglie i POI da importare: user_id dell'utente dell'app
+        $appPois = $this->dbConnection->table('ec_pois')
+            ->where('user_id', $appUserId)
+            ->get(['id', 'feature_image']);
 
-        $this->logger->info('Found '.count($allMediaIds)." ec_media associated with app tracks (geohub user_id: {$appUserId})");
+        $poiFeatureImages = $appPois->whereNotNull('feature_image')
+            ->pluck('feature_image')
+            ->toArray();
+
+        $poiGalleryMedia = $this->dbConnection->table('ec_media_ec_poi')
+            ->whereIn('ec_poi_id', $appPois->pluck('id')->toArray())
+            ->pluck('ec_media_id')
+            ->toArray();
+
+        // Combina tutti i media
+        $allMediaIds = array_values(array_unique(array_merge(
+            $mediaIds,
+            $mediaViaRelation,
+            $featureImageMedia,
+            $poiFeatureImages,
+            $poiGalleryMedia
+        )));
+
+        $this->logger->info('Found '.count($allMediaIds)." ec_media associated with app tracks and pois (geohub user_id: {$appUserId})");
 
         return $allMediaIds;
     }
