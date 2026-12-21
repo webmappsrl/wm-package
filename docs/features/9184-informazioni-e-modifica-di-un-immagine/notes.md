@@ -5,6 +5,11 @@
 
 ## Modifiche ai requisiti
 
+- **[R5](overview.md#r5) vale solo per i campi con didascalia, autore e crediti** — deciso dal dev
+  il 21/12/2026, dopo la review. Il campo nascosto che porta l'id faceva comparire la matita, con
+  un form vuoto, su foto UGC e immagini delle tassonomie. Su quei campi il ritaglio torna a non
+  conservare le altre proprietà (sulle UGC l'impronta `sha256`).
+
 ## Divergenze dal piano, task per task
 
 - **Task 3 — `help()` ridefinito nella classe.** Il piano metteva l'avviso con `->help()` nel
@@ -20,6 +25,20 @@
 
 ## Bug trovati
 
+- **Review del 21/12/2026: due regressioni del campo nascosto, corrette.**
+  - Il form rimandava `source_media_id` per ogni foto e il pacchetto lo salvava con `save()`:
+    a ogni salvataggio, anche senza ritaglio, partivano gli observer dei media
+    (`RelatedTrackMediaObserver` di forestas con le riscritture AWS dei sentieri correlati,
+    `LayerMediaObserver` con `UpdateAppConfigJob`). Ora gli id si tolgono dalla richiesta prima
+    del pacchetto e si accoppiano alle foto per posizione (`Media::setOrder()` usa lo stesso
+    indice); se il numero di foto salvate non torna, non si ricopia niente. Test
+    `does not save the other photos when the form is saved`. Verificato anche in Chrome sulla
+    traccia locale 759: dopo il ritaglio le altre cinque foto hanno lo stesso `updated_at`.
+  - Il campo nascosto faceva comparire la matita, con un form vuoto, sui campi senza
+    didascalia: foto UGC, `TaxonomyTerm`, `TaxonomyActivity`. Ora il campo nascosto c'è solo dove
+    ci sono altri campi della foto (decisione del dev). Test
+    `does not add the hidden field to fields without photo properties`.
+
 - **La suite del package da dentro il package ha 21 fallimenti estranei al ticket**: 20 per
   `Outl1ne\MultiselectField\Multiselect` assente dal `vendor` del package (`App.php`,
   Catasto Sentieri) e uno in `ApproveTrailApplicationFieldsTest`, che non usa campi `Images`.
@@ -33,14 +52,13 @@ logo, osm2cai2 escluso) sono nelle note dello shard che ha aperto il lavoro:
 
 ## Follow-up
 
-- **Ogni salvataggio del form tocca per un attimo tutte le foto del campo.** Il campo nascosto
-  scrive `source_media_id` con `save()` (lo fa il pacchetto), poi la chiave si toglie con
-  `saveQuietly()`: a ogni salvataggio partono gli observer dei media (`LayerMediaObserver` accoda
-  `UpdateAppConfigJob`, unico per app) e cambia `updated_at`. I dati restano giusti. Si eviterebbe
-  leggendo gli id dalla richiesta prima del pacchetto e togliendoli, al prezzo di accoppiare le
-  foto per posizione.
-- **Sulle UGC la foto ritagliata eredita `sha256` dell'originale**: un retry dell'app con
-  l'originale viene riconosciuto come già presente. Coerente con [R5](overview.md#r5), da sapere.
+- **Il ritaglio non conserva le proprietà dove il campo non ha didascalia, autore e crediti**
+  (foto UGC, immagini di `TaxonomyTerm` e `TaxonomyActivity`): lì non c'è il campo nascosto, per
+  non mostrare una matita vuota. Sulle UGC si perde l'impronta `sha256`. Scelta del dev del
+  21/12/2026; [R5](overview.md#r5) va letto così alla chiusura.
+- **Il JS di `ebess` è parte del contratto**: la copia di `custom_properties` sulla foto
+  ritagliata (`Gallery.vue`) e l'ordine per indice (`Media::setOrder()`). A ogni aggiornamento di
+  `ebess` va ripetuta la prova nel browser.
 
 - **osm2cai2 ha cinque campi foto propri** con `Images` di `ebess`
   (`UgcCommonFieldsTrait`, `HikingRoute`, `SiPoi`): restano con le forbici rotte finché non adottano

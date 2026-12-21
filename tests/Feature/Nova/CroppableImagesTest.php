@@ -6,6 +6,7 @@ use Ebess\AdvancedNovaMediaLibrary\Fields\Images as EbessImages;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Fields\Hidden;
 use Laravel\Nova\Http\Requests\NovaRequest;
@@ -128,8 +129,10 @@ it('sends the media id to the form with the custom properties', function () {
         ->and(collect($field->meta['customPropertiesFields'])->pluck('attribute')->all())
         ->toBe(['caption', 'author', 'credits', 'source_media_id']);
 
+    // Senza didascalia, autore e crediti niente campo nascosto: la matita aprirebbe un form vuoto.
     $plain = WmImages::make('Image', 'default');
-    expect(collect($plain->meta['customPropertiesFields'])->pluck('attribute')->all())->toBe(['source_media_id']);
+    expect($plain->meta['customPropertiesFields'] ?? [])->toBe([])
+        ->and($plain->serializeMedia($media)['custom_properties'])->not->toHaveKey(WmImages::SOURCE_MEDIA_ID);
 });
 
 it('keeps the custom properties of the photo a crop replaces', function () {
@@ -311,4 +314,48 @@ it('keeps the crop warning after a help text set by the resource', function () {
     $activity = croppableField(new TaxonomyActivity(new Wm\WmPackage\Models\TaxonomyActivity), 'default');
     expect($term->helpText)->toEndWith($warning)
         ->and($activity->helpText)->toEndWith($warning);
+});
+
+it('does not save the other photos when the form is saved', function () {
+    $poi = croppableTestPoi();
+    $a = croppableAddPhoto($poi, 'a.jpg', ['caption' => 'A', 'author' => '', 'credits' => '']);
+    $b = croppableAddPhoto($poi, 'b.jpg', ['caption' => 'B', 'author' => '', 'credits' => '', 'sardegnasentieri_import' => true]);
+    $c = croppableAddPhoto($poi, 'c.jpg', ['caption' => 'C', 'author' => '', 'credits' => '']);
+
+    // Gli observer dei media partono solo se una foto cambia davvero (oc:9184).
+    $updated = [];
+    Event::listen('eloquent.updated: '.config('media-library.media_model'), function ($media) use (&$updated) {
+        $updated[] = $media->getKey();
+    });
+
+    croppableFill(croppablePhotoField(), $poi->fresh(), [
+        0 => $a->getKey(),
+        1 => UploadedFile::fake()->image('b.jpg', 400, 300),
+        2 => $c->getKey(),
+    ], [
+        0 => ['caption' => 'A', 'author' => '', 'credits' => '', WmImages::SOURCE_MEDIA_ID => $a->getKey()],
+        1 => ['caption' => 'B', 'author' => '', 'credits' => '', WmImages::SOURCE_MEDIA_ID => $b->getKey()],
+        2 => ['caption' => 'C', 'author' => '', 'credits' => '', WmImages::SOURCE_MEDIA_ID => $c->getKey()],
+    ]);
+
+    $photos = $poi->fresh()->getMedia('default');
+
+    expect($updated)->not->toContain($a->getKey())
+        ->and($updated)->not->toContain($c->getKey())
+        ->and($photos[1]->getCustomProperty('sardegnasentieri_import'))->toBeTrue();
+    foreach ($photos as $photo) {
+        expect($photo->custom_properties)->not->toHaveKey(WmImages::SOURCE_MEDIA_ID);
+    }
+});
+
+it('does not add the hidden field to fields without photo properties', function () {
+    $fields = [
+        croppableField(new UgcPoi(new Wm\WmPackage\Models\UgcPoi), 'default'),
+        croppableField(new Wm\WmPackage\Nova\TaxonomyTerm(new TaxonomyTerm), 'default'),
+        croppableField(new TaxonomyActivity(new Wm\WmPackage\Models\TaxonomyActivity), 'default'),
+    ];
+
+    foreach ($fields as $field) {
+        expect($field->meta['customPropertiesFields'] ?? [])->toBe([]);
+    }
 });
