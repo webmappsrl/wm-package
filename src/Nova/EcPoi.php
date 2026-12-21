@@ -26,6 +26,12 @@ use Wm\WmPackage\Services\RolesAndPermissionsService;
 
 class EcPoi extends AbstractEcResource
 {
+    /** Il permesso su cui la lista restringe le app (oc:9209). */
+    public static function editPermission(): string
+    {
+        return RolesAndPermissionsService::MANAGE_EC_POIS;
+    }
+
     use HasConfigDetailPanel;
     use PointResourceTrait {
         fields as protected fieldsTrait;
