@@ -5,7 +5,26 @@
 
 ## Modifiche ai requisiti
 
-Nessuna, per ora.
+### 2026-12-21 — Il codice di riferimento solo sui 500 che finiscono nel log
+- **Requisito:** [R8](overview.md#r8)
+- **Effetto:** modificato
+- **Decide:** dev, approvando la correzione proposta dopo la review di `wm-review-ticket`
+- **Perché:** un 500 costruito di proposito (`abort(500, '…')`, una risposta pronta) non finisce
+  nel log, perché Laravel non riporta le `HttpException`: mostrare un codice che nel log non c'è
+  manda a cercare il nulla, e si perderebbe il messaggio scritto apposta.
+- **Scartato:** sostituire ogni 500 di nova-api, come diceva il testo approvato.
+- **Testo nuovo:**
+  > Un 500 su una richiesta di Nova, dovuto a un'eccezione che finisce nel log, risponde con un `message` leggibile e tradotto che contiene un codice di riferimento; lo stesso codice è scritto nel log insieme all'eccezione, e il messaggio di [R3](overview.md#r3) lo mostra. Un 500 costruito di proposito con un proprio messaggio lo tiene.
+
+### 2026-12-21 — Anche il 401 resta a Nova
+- **Requisito:** [R10](overview.md#r10)
+- **Effetto:** modificato
+- **Decide:** dev, approvando la correzione proposta dopo la review di `wm-review-ticket`
+- **Perché:** su un 401 Nova manda già al login (`bootstrap/axios.js`) e poi rifiuta comunque la
+  promise: con il 401 fra gli status coperti il riquadro diceva «La richiesta non è riuscita
+  (401)» mentre la pagina cambiava.
+- **Testo nuovo:**
+  > Sulle stesse richieste di [R1](overview.md#r1) e [R2](overview.md#r2), gli status non coperti da [R1](overview.md#r1)–[R3](overview.md#r3) e non già gestiti da Nova (401, 403, 409, 419) mostrano una frase leggibile con lo status; il 413 ha una frase dedicata («il file caricato è troppo grande»).
 
 ## Divergenze dal piano, task per task
 
@@ -132,3 +151,8 @@ Nova (`PreviewResourceModal`, `NotificationCenter`). Decide: il dev, dopo averlo
 - La notes di oc:8247 dice che il messaggio non si può personalizzare senza patchare il vendor:
   vale per il toast fisso, non per un messaggio aggiunto. Da riportare nella trappola di
   `.claude/rules/nova.md` alla chiusura.
+  *2026-12-21:* fatto alla chiusura, insieme a una voce sul cambio di handler a ogni
+  `ServingNova` e alla pagina `docs/knowledge/9181-dettaglio-degli-errori-di-nova.md`.
+- Nessun test automatico copre lo script: un aggiornamento di Nova che cambia `Nova.request` o le
+  forme di chiamata di form e Action lo spegnerebbe in silenzio. La prova a mano da rifare è
+  nella pagina di conoscenza.

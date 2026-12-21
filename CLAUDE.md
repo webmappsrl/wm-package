@@ -83,7 +83,7 @@ questo file, perché vanno lette sempre.
 | Soggetto | Quando si applica | Regola |
 |---|---|---|
 | Modelli e persistenza | Tocchi modelli, trait, observer o enum del package | [.claude/rules/modelli.md](.claude/rules/modelli.md) |
-| Nova | Tocchi Resource, campi, action o card Nova del package | [.claude/rules/nova.md](.claude/rules/nova.md) |
+| Nova | Tocchi Resource, campi, action o card Nova del package, o i suoi handler di eccezioni | [.claude/rules/nova.md](.claude/rules/nova.md) |
 | Job, code e import | Tocchi job, comandi artisan, import o servizi del package | [.claude/rules/job-e-import.md](.claude/rules/job-e-import.md) |
 | Test | Scrivi o modifichi un test del package | [.claude/rules/test.md](.claude/rules/test.md) |
 | Build e frontend | Tocchi la build di un campo o di una card Nova custom (ogni cartella ha il proprio `webpack.mix.js` e `package.json`) | [.claude/rules/build.md](.claude/rules/build.md) |
@@ -126,6 +126,7 @@ questo file, perché vanno lette sempre.
 | Data di non accessibilità su EcTrack | quando `EcTrack` scrive `not_accessible_updated_at`, `static::saving` per le sottoclassi, i percorsi che non la scrivono (saveQuietly, GeoHub, upload Excel di default) | [docs/knowledge/8981-data-di-non-accessibilita-su-ectrack.md](docs/knowledge/8981-data-di-non-accessibilita-su-ectrack.md) |
 | Catene di job delle EcTrack | cosa accodano le catene di creazione, aggiornamento, DEM e inversione, la pubblicazione di ripiego quando un job fallisce, perché l'elevation chart è fuori dal flusso | [docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md](docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md) |
 | Cosa si modifica di un'istanza in Nova | form di edit della `TrailApplication` in istruttoria: valori manuali DEM, Denominazione solo sulle istanze d'ufficio, geometria mai, nome delle istanze dello sportello solo dal canale, niente storico | [docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md](docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md) |
+| Dettaglio degli errori di Nova | riquadro con i messaggi di un 422 (anche dentro un Flexible) e del 500 accanto al toast fisso, codice di riferimento nel log, perché due handler, cosa controllare quando si aggiorna Nova | [docs/knowledge/9181-dettaglio-degli-errori-di-nova.md](docs/knowledge/9181-dettaglio-degli-errori-di-nova.md) |
 
 ## Procedure
 

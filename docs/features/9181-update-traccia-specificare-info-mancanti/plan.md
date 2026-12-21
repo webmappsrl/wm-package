@@ -1,5 +1,5 @@
 > Ticket: oc:9181
-> Stato: approvato il 2026-12-21
+> Stato: seguito, con 1 divergenza annotata in notes.md
 
 # Dettaglio degli errori di Nova — piano di implementazione
 

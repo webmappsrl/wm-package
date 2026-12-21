@@ -1,5 +1,5 @@
 > Ticket: oc:9181
-> Stato: approvata il 2026-12-21
+> Stato: chiusa il 2026-12-21 · approvata il 2026-12-21
 
 # Update traccia: specificare info mancanti
 
@@ -54,40 +54,41 @@ problema. Per questo il lavoro sta nel package, dove vale per tutte le Resource 
 ## Requisiti
 
 - <a id="r1"></a>**R1** — Un `POST` di Nova verso `/nova-api/` che riceve un 422 (create, update, attach, update degli attached) mostra, accanto al toast di Nova, l'elenco dei messaggi di validazione restituiti dal server, compresi quelli su chiavi che non corrispondono a nessun campo visibile. Un errore dentro un Flexible indica il campo e la posizione del blocco («Detail Blocks › blocco 2: …») quando si ricavano dal form aperto, altrimenti il testo del server così com'è.
+  - Verifica: a mano — dev e Claude, 2026-12-21: update della EcTrack 776 in locale con App vuoto e due «Box Informativo» senza elementi; il riquadro elenca «Il campo App è obbligatorio.» e «Blocchi Dettaglio › blocco 1» e «blocco 2: Il campo items è obbligatorio.», niente salvato
 - <a id="r2"></a>**R2** — Un'Action che riceve un 422 mostra lo stesso elenco.
+  - Verifica: a mano — dev e Claude, 2026-12-21: Action «Scarica Tracce» (risposta `blob`) sulla EcTrack 776 con il formato vuoto; il riquadro dice «Il campo Formato è obbligatorio.», l'Action non parte
 - <a id="r3"></a>**R3** — Sulle stesse richieste di [R1](#r1) e [R2](#r2), un 500 e una richiesta senza risposta mostrano un messaggio che distingue «errore del server» da «nessuna risposta», senza dettagli tecnici.
+  - Verifica: a mano — dev e Claude, 2026-12-21: 500 vero in locale (attach di un POI con id `abc`, errore SQL in lettura) con il riquadro «Errore del server (500). Riprova tra poco.»; la mancata risposta solo simulata, con una richiesta verso `localhost:1`
 - <a id="r4"></a>**R4** — Login, conferma della password, two-factor e ogni richiesta che non sia un `POST` verso `/nova-api/` (comprese quelle dei tool e dei campi custom su `/nova-vendor/`) restano come prima: nessun messaggio aggiunto.
+  - Verifica: [resources/js/nova-error-details.js](../../../resources/js/nova-error-details.js) › `isTracked`
 - <a id="r5"></a>**R5** — Il comportamento sta nel package, vale per tutte le Resource e tutti gli shard che lo montano, e non patcha il vendor di Nova.
+  - Verifica: [src/WmPackageServiceProvider.php](../../../src/WmPackageServiceProvider.php) › `wm-nova-error-details`
 - <a id="r6"></a>**R6** — I testi nuovi hanno la chiave in inglese e la voce in tutte le lingue del package (it, en, fr, es, de), e compaiono tradotti nella lingua dell'operatore.
-- <a id="r8"></a>**R8** — Un 500 su una richiesta di Nova risponde con un `message` leggibile e tradotto che contiene un codice di riferimento; lo stesso codice è scritto nel log insieme all'eccezione, e il messaggio di [R3](#r3) lo mostra.
+  - Verifica: [NovaErrorDetailsTranslationsTest.php](../../../tests/Feature/Nova/NovaErrorDetailsTranslationsTest.php) › `has an entry for every error details key in every package locale`
+- <a id="r8"></a>**R8** — Un 500 su una richiesta di Nova, dovuto a un'eccezione che finisce nel log, risponde con un `message` leggibile e tradotto che contiene un codice di riferimento; lo stesso codice è scritto nel log insieme all'eccezione, e il messaggio di [R3](#r3) lo mostra. Un 500 costruito di proposito con un proprio messaggio lo tiene.
+  - Verifica: [NovaServerErrorReferenceTest.php](../../../tests/Feature/Nova/NovaServerErrorReferenceTest.php) › `keeps the reference code after Nova swaps the exception handler`
 - <a id="r9"></a>**R9** — Il messaggio aggiunto resta visibile finché l'utente non lo chiude.
-- <a id="r10"></a>**R10** — Sulle stesse richieste di [R1](#r1) e [R2](#r2), gli status non coperti da [R1](#r1)–[R3](#r3) e non già gestiti da Nova (403, 409, 419) mostrano una frase leggibile con lo status; il 413 ha una frase dedicata («il file caricato è troppo grande»).
+  - Verifica: a mano — dev e Claude, 2026-12-21: il riquadro resta dopo che il toast di Nova sparisce, e si chiude solo con un clic sull'icona ✕
+- <a id="r10"></a>**R10** — Sulle stesse richieste di [R1](#r1) e [R2](#r2), gli status non coperti da [R1](#r1)–[R3](#r3) e non già gestiti da Nova (401, 403, 409, 419) mostrano una frase leggibile con lo status; il 413 ha una frase dedicata («il file caricato è troppo grande»).
+  - Verifica: a mano — Claude, 2026-12-21: 413, 429, 504 e 400 simulati in Nova con un adapter axios finto, ciascuno con la sua frase; 409 senza riquadro
 
 ## Rischi
 
-- **Il patch di `Nova.request` vale per tutto ciò che gira in Nova**, compresi tool di terze
-  parti e degli shard: il codice nuovo interviene solo sui `POST` verso `/nova-api/` ([R4](#r4)),
-  e per il resto restituisce l'istanza originale senza toccarla.
-- **Il caso «nessuna risposta» non si riconosce con un interceptor**: l'interceptor di Nova lancia
-  un `TypeError` quando `response` è `undefined`, e uno aggiunto dopo non sa più URL e metodo. Per
-  questo si avvolgono la chiamata e la sua promise, non si aggiunge un interceptor.
+Superati durante il lavoro: la mancata risposta (si avvolge la chiamata, non si aggiunge un
+interceptor), le Action con `responseType: 'blob'`, le traduzioni per il JavaScript di Nova
+(`Nova::translations()`), Laravel 10 (nessuna facade `Context`), l'elenco troppo lungo (al massimo
+otto righe).
+
+Ancora aperti, ripresi nella pagina di conoscenza
+`docs/knowledge/9181-dettaglio-degli-errori-di-nova.md`:
+
+- **Il patch di `Nova.request` vale per tutto ciò che gira in Nova**: interviene solo sui `POST`
+  verso `/nova-api/` ([R4](#r4)), e un suo errore non deve mai toccare la richiesta.
 - **Dipendenza da un comportamento interno di Nova** (`Nova.request()` letto a ogni chiamata, le
-  due forme di chiamata di form e Action): un aggiornamento di Nova può cambiarlo senza errori, e
-  il messaggio smetterebbe di comparire in silenzio. Lo copre solo la prova a mano nel browser.
-- **Un errore nel wrapper romperebbe tutte le richieste di Nova** in ogni shard al bump: il
-  wrapper non deve mai lanciare eccezioni proprie e deve restituire sempre ciò che restituisce
-  l'originale.
-- **Su un 500 l'utente vede tre toast** (il `message` del server, il toast fisso, il messaggio
-  persistente): voluto, perché i primi due non si tolgono senza patchare il vendor; il primo
-  almeno diventa utile ([R8](#r8)).
-- **Action con `responseType: 'blob'`**: su un errore `data` è un Blob e va letto come testo prima
-  di cercare `errors`, come fa Nova.
-- **Le traduzioni JSON del package non arrivano al JavaScript di Nova da sole**: vanno registrate
-  con `Nova::translations()`, altrimenti i testi compaiono in inglese.
-- **Il package dichiara `laravel/framework ^10`**: il collegamento fra codice e log di [R8](#r8)
-  non può contare su strumenti presenti solo da Laravel 11.
-- **Molti errori in un solo salvataggio** possono produrre un messaggio troppo lungo: l'elenco va
-  limitato.
+  due forme di chiamata di form e Action, il cambio di handler a ogni `ServingNova`): un
+  aggiornamento di Nova può cambiarlo senza errori. Lo copre la prova a mano nel browser.
+- **Su un 500 il codice compare due volte**, nel toast di Nova che sparisce e nel riquadro che
+  resta: voluto, perché il toast di Nova non si toglie senza patchare il vendor.
 - **Un rollback costa un bump in ogni shard**, come ogni modifica del package; non ci sono
   migrazioni né API da riportare indietro.
 
@@ -102,14 +103,18 @@ problema. Per questo il lavoro sta nel package, dove vale per tutte le Resource 
 
 ## Moduli toccati
 
-Previsti, tutti in `wm-package`:
+Tutti in `wm-package`:
 
-- uno script nuovo in `resources/js/`, registrato accanto a `nova.js` — wrapper di
-  `Nova.request` e messaggio
-- `src/WmPackageServiceProvider.php` — registrazione dello script, delle traduzioni per Nova e
-  della risposta ai 500 con il codice di riferimento
+- `resources/js/nova-error-details.js` — wrapper di `Nova.request` e riquadro con il dettaglio
+- `src/Exceptions/ReferencesNovaServerErrors.php` — codice di riferimento sui 500 e nel log
+- `src/Exceptions/Handler.php` — usa il trait
+- `src/Exceptions/NovaHandler.php` — handler di Nova con il trait
+- `src/Nova/ErrorDetails.php` — chiavi dei testi passate a Nova
+- `src/WmPackageServiceProvider.php` — script, traduzioni per Nova, sostituzione dell'handler di
+  Nova
 - `resources/lang/{it,en,fr,es,de}.json` — testi nuovi
-- `tests/Feature/…` — test Pest sul formato di `errors` (anche dentro un Flexible) e sulla
-  risposta ai 500
+- `tests/Feature/Nova/NovaServerErrorReferenceTest.php`,
+  `tests/Feature/Nova/NovaErrorDetailsTranslationsTest.php`
+- `docs/features/9181-update-traccia-specificare-info-mancanti/` — overview, piano, note
 
 In forestas solo il bump del puntatore di `wm-package`.
