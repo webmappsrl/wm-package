@@ -21,8 +21,9 @@ Nova.booting(() => {
     // FlexibleAttribute::GROUP_SEPARATOR di whitecube/nova-flexible-content: la chiave d'errore
     // di un sotto-campo è `<chiave del gruppo>__<attributo>`.
     const FLEXIBLE_GROUP_SEPARATOR = '__';
-    // Status che Nova gestisce già da sé: pagina 403, sessione scaduta, modifica concorrente.
-    const HANDLED_BY_NOVA = [403, 409, 419];
+    // Status che Nova gestisce già da sé: login (401), pagina 403, modifica concorrente, sessione
+    // scaduta. Sul 401 senza `redirect` Nova manda al login e poi rifiuta comunque la promise.
+    const HANDLED_BY_NOVA = [401, 403, 409, 419];
 
     const translate = (key, replacements = {}) => {
         const translations = Nova.config('translations') || {};
@@ -59,18 +60,16 @@ Nova.booting(() => {
         Boolean(error && (error.__CANCEL__ || error.name === 'CanceledError' || error.code === 'ERR_CANCELED'));
 
     // Nelle Action con `responseType: 'blob'` il corpo di un errore è un Blob, come in useActions.js.
-    const readErrors = async (data) => {
-        let body = data;
-
+    const readBody = async (data) => {
         if (typeof Blob !== 'undefined' && data instanceof Blob) {
             try {
-                body = JSON.parse(await data.text());
+                return JSON.parse(await data.text());
             } catch (e) {
                 return {};
             }
         }
 
-        return (body && typeof body === 'object' && body.errors) || {};
+        return data && typeof data === 'object' ? data : {};
     };
 
     // Per un sotto-campo di un Flexible antepone il campo e la posizione del blocco, ricavati dal
@@ -148,7 +147,7 @@ Nova.booting(() => {
         }
 
         if (status === 422) {
-            return formatErrors(await readErrors(response.data));
+            return formatErrors((await readBody(response.data)).errors || {});
         }
 
         if (status === 413) {
@@ -160,7 +159,7 @@ Nova.booting(() => {
         }
 
         if (status >= 500) {
-            const reference = response.data && response.data.error_reference;
+            const reference = (await readBody(response.data)).error_reference;
 
             return reference
                 ? [translate('Server error. Reference code: :code', { code: reference })]

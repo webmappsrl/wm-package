@@ -26,7 +26,42 @@ rotta sotto `nova-api/` viene intercettata dalle rotte di Nova, che rispondono 4
   `AuthenticationException`, `HttpResponseException`…): un'eccezione nuova gestita da Laravel o
   da uno shard sarebbe diventata un 500 senza che nessun test lo segnalasse.
 
+*2026-12-21, dopo la review di `wm-review-ticket`.* La logica di `render()` e `context()` è
+passata nel trait `ReferencesNovaServerErrors`, usato da `Handler` e dalla classe nuova
+`NovaHandler`, che estende `NovaExceptionHandler`. `WmPackageServiceProvider::register()`
+sostituisce l'handler di Nova con `NovaHandler` tramite `extend()`. Il motivo sta in «Bug
+trovati». Insieme, tre ritocchi emersi dalla stessa review:
+
+- il codice si aggiunge solo se l'eccezione va nel log (`shouldReport()`): un `abort(500, '…')`
+  tiene il suo messaggio, perché un codice che nel log non c'è manda a cercare il nulla;
+- il codice entra nel contesto del log solo sulle richieste `nova-api/*`: in un worker di coda la
+  richiesta finta è una sola per tutto il processo, e il codice sarebbe stato uguale per tutte le
+  eccezioni dei job;
+- nello script il 401 si aggiunge agli status già gestiti da Nova, e il codice di un 500 si
+  legge anche dal Blob delle Action.
+
+Decide: il dev («best practice» sulla correzione nello stesso ciclo). Test in più:
+`keeps the reference code after Nova swaps the exception handler`, `leaves an intentional
+abort(500) with its own message untouched`, `does not add a reference code to logs outside
+nova-api requests`, tutti visti fallire prima della correzione.
+
+- **Scartato:** ribindare l'handler dentro `Nova::serving`: i listener di `ServingNova` girano
+  nell'ordine di registrazione dei provider, e quello del package parte prima di quello di
+  `NovaServiceProvider` dello shard, che lo sovrascriverebbe. Un extender invece resta valido
+  anche dopo il `bind()` di Nova, che toglie solo `instances` e `aliases`.
+
 ## Bug trovati
+
+### 2026-12-21 — Sulle rotte nova-api risponde l'handler di Nova
+Trovato dalla review di `wm-review-ticket`. A ogni richiesta `nova-api` il middleware
+`DispatchServingNovaEvent` lancia `ServingNova`, e `NovaApplicationServiceProvider` fa
+`app()->bind(ExceptionHandler::class, NovaExceptionHandler::class)`. Da lì l'handler del package
+non risponde più, quindi il codice di riferimento ([R8](overview.md#r8)) non sarebbe mai arrivato
+né al cliente né al log. I test passavano lo stesso perché chiamavano l'handler senza passare da
+`ServingNova`. Dopo la correzione, nell'app di forestas, dopo `ServingNova` l'handler è
+`Wm\WmPackage\Exceptions\NovaHandler`, e un'eccezione su `nova-api` risponde
+`{"message":"Errore del server. Codice di riferimento: …","error_reference":"…"}` (verificato con
+tinker, `app.debug` spento solo per quella chiamata).
 
 ### 2026-12-21 — Probabile causa del caso del cliente
 Un «Box Informativo» aggiunto nei Blocchi Dettaglio e lasciato senza elementi fa fallire

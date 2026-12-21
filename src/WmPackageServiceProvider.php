@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Laravel\Nova\Exceptions\NovaExceptionHandler;
 use Laravel\Nova\Menu\MenuGroup;
 use Laravel\Nova\Menu\MenuItem;
 use Laravel\Nova\Menu\MenuSection;
@@ -89,6 +90,17 @@ class WmPackageServiceProvider extends PackageServiceProvider
             Exceptions\Handler::class,
 
         );
+
+        // A ogni ServingNova Nova rilega l'handler al proprio NovaExceptionHandler: qui lo si
+        // sostituisce con la sottoclasse del package, che aggiunge il codice di riferimento ai
+        // 500 di nova-api (oc:9181). Un extender sopravvive al bind() di Nova e non dipende
+        // dall'ordine in cui i provider registrano i listener di ServingNova.
+        $this->app->extend(ExceptionHandler::class, function ($handler, $app) {
+            return $handler instanceof NovaExceptionHandler
+                && ! $handler instanceof Exceptions\NovaHandler
+                ? $app->make(Exceptions\NovaHandler::class)
+                : $handler;
+        });
 
         parent::register();
 

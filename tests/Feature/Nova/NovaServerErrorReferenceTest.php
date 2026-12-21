@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
+use Laravel\Nova\Exceptions\NovaExceptionHandler;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 // Un 500 su una richiesta di Nova porta un codice di riferimento, lo stesso
@@ -92,4 +94,54 @@ it('leaves authentication errors as 401', function () {
 
     expect($status)->toBe(401)
         ->and($body)->not->toHaveKey('error_reference');
+});
+
+// Su ogni richiesta Nova `ServingNova` fa rilegare l'handler a quello di Nova
+// (`NovaApplicationServiceProvider::registerExceptionHandler()`): è la riga che si
+// riproduce qui, perché è da lì in poi che passano le eccezioni delle rotte nova-api.
+it('keeps the reference code after Nova swaps the exception handler', function () {
+    // Testbench non registra il service provider di Inertia, che nell'app aggiunge questa
+    // macro con lo stesso corpo: l'handler di Nova la usa per le richieste nova-api.
+    if (! Request::hasMacro('inertia')) {
+        Request::macro('inertia', fn () => (bool) $this->header('X-Inertia'));
+    }
+
+    app()->bind(ExceptionHandler::class, NovaExceptionHandler::class);
+
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged) {
+        $logged[] = $event->context;
+    });
+
+    [$status, $body] = handleThroughKernelSequence('/nova-api/ec-tracks/1', new RuntimeException('boom'));
+
+    expect(app(ExceptionHandler::class))->toBeInstanceOf(NovaExceptionHandler::class)
+        ->and($status)->toBe(500)
+        ->and($body['error_reference'] ?? null)->toMatch('/^[a-f0-9]{8}$/')
+        ->and(array_column($logged, 'error_reference'))->toContain($body['error_reference'] ?? 'missing');
+});
+
+// Un 500 costruito di proposito (abort con un messaggio) non finisce nel log:
+// mostrare un codice che nel log non c'è manderebbe a cercare il nulla.
+it('leaves an intentional abort(500) with its own message untouched', function () {
+    [$status, $body] = handleThroughKernelSequence('/nova-api/ec-tracks/1', new HttpException(500, 'File non valido'));
+
+    expect($status)->toBe(500)
+        ->and($body['message'])->toBe('File non valido')
+        ->and($body)->not->toHaveKey('error_reference');
+});
+
+// Un worker di coda ha una sola richiesta finta per tutta la vita del processo:
+// il codice resta legato alle richieste nova-api, altrimenti sarebbe uguale per
+// tutte le eccezioni dei job.
+it('does not add a reference code to logs outside nova-api requests', function () {
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged) {
+        $logged[] = $event->context;
+    });
+
+    app()->instance('request', Request::create('/', 'GET'));
+    app(ExceptionHandler::class)->report(new RuntimeException('boom in a job'));
+
+    expect(array_filter(array_column($logged, 'error_reference')))->toBeEmpty();
 });
