@@ -1,0 +1,115 @@
+> Ticket: oc:9181
+> Stato: approvata il 2026-12-21
+
+# Update traccia: specificare info mancanti
+
+## Cosa cambia
+
+Quando un salvataggio o un'Action in Nova non riesce, l'utente vede, oltre al toast generico di
+Nova, un messaggio che resta aperto finché non lo chiude e che dice cosa non va: l'elenco dei
+messaggi di validazione per un 422 (anche quelli dentro un Flexible, con il campo e il blocco),
+un errore del server con un codice di riferimento che si ritrova nel log, una richiesta rimasta
+senza risposta, o un altro status con una frase leggibile. Vale per ogni Resource e ogni Action,
+in ogni shard che monta il package.
+
+## Perché
+
+Il 17/12/2026 un operatore di Forestas, aggiornando una traccia, ha ricevuto solo
+«There was a problem submitting the form.» senza capire cosa mancasse. Il problema non è il
+singolo campo né la singola Resource: un errore così generico non permette a chi compila di
+capire dove sta sbagliando, e non permette a noi di capire, dalla sua segnalazione, dov'è il
+problema. Per questo il lavoro sta nel package, dove vale per tutte le Resource e tutti gli shard.
+
+## Punto di partenza
+
+- Il toast è fisso nel vendor: `vendor/laravel/nova/resources/js/mixins/HandlesFormRequest.js`
+  mostra «There was a problem submitting the form.» per un 422, per un 500 e quando la risposta
+  non arriva. Le Action mostrano «There was a problem executing the action.» per ogni 4xx
+  (`composables/useActions.js`).
+- Su un 500 Nova mostra in più il `message` della risposta (`bootstrap/axios.js`,
+  `composables/useInteractsWithErrors.js`), che senza debug Laravel scrive sempre `Server Error`
+  (`Illuminate/Foundation/Exceptions/Handler.php`). Nei log non c'è nulla che colleghi la
+  segnalazione del cliente alla riga dell'eccezione, se non data e ora.
+- I toast di Nova durano 6 secondi (`nova.js`, `duration: 6000`); la libreria permette un toast
+  che resta finché non lo si chiude, come quello della sessione scaduta.
+- Nel 422 Nova riceve già `errors` (chiave → messaggi), ma lo usa solo per il testo rosso sotto
+  il campo e per colorare il Tab, e il Tab si colora solo se la chiave coincide esattamente con
+  l'`attribute` di un suo campo (`fields/Form/TabsPanel.vue`).
+- Per i campi di primo livello Nova mette già il nome del campo nei messaggi
+  (`PerformsValidation.php`, `getValidationAttributeNames`). Per i sotto-campi di un Flexible
+  `whitecube/nova-flexible-content` restituisce la chiave `<gruppo>__<attributo>` e mette nel
+  testo il nome dell'attributo, non l'etichetta (`Http/TransformsFlexibleErrors.php`): per un
+  Info Box senza voci il messaggio è «Il campo items è obbligatorio.», senza dire quale blocco.
+- I form inviano il salvataggio con `Nova.request().post(…)` (`views/Update.vue`,
+  `components/CreateForm.vue`, `views/Attach.vue`, `views/UpdateAttached.vue`), le Action con
+  `Nova.request({ method: 'post', … })` (`composables/useActions.js`). `Nova.request()` è letto
+  dall'oggetto globale a ogni chiamata e crea ogni volta un'istanza nuova di axios.
+- Il package registra già uno script di override senza build:
+  `resources/js/nova.js`, con `Nova::script('wm-nova-overrides', …)` in
+  `WmPackageServiceProvider`.
+- In oc:8247 si era concluso che il messaggio non si può personalizzare senza patchare il vendor
+  (`docs/features/8247-validazione-dimensioni-icon-splash-upload/notes.md`): vero per il toast
+  esistente, non per un messaggio aggiunto accanto.
+
+## Requisiti
+
+- <a id="r1"></a>**R1** — Un `POST` di Nova verso `/nova-api/` che riceve un 422 (create, update, attach, update degli attached) mostra, accanto al toast di Nova, l'elenco dei messaggi di validazione restituiti dal server, compresi quelli su chiavi che non corrispondono a nessun campo visibile. Un errore dentro un Flexible indica il campo e la posizione del blocco («Detail Blocks › blocco 2: …») quando si ricavano dal form aperto, altrimenti il testo del server così com'è.
+- <a id="r2"></a>**R2** — Un'Action che riceve un 422 mostra lo stesso elenco.
+- <a id="r3"></a>**R3** — Sulle stesse richieste di [R1](#r1) e [R2](#r2), un 500 e una richiesta senza risposta mostrano un messaggio che distingue «errore del server» da «nessuna risposta», senza dettagli tecnici.
+- <a id="r4"></a>**R4** — Login, conferma della password, two-factor e ogni richiesta che non sia un `POST` verso `/nova-api/` (comprese quelle dei tool e dei campi custom su `/nova-vendor/`) restano come prima: nessun messaggio aggiunto.
+- <a id="r5"></a>**R5** — Il comportamento sta nel package, vale per tutte le Resource e tutti gli shard che lo montano, e non patcha il vendor di Nova.
+- <a id="r6"></a>**R6** — I testi nuovi hanno la chiave in inglese e la voce in tutte le lingue del package (it, en, fr, es, de), e compaiono tradotti nella lingua dell'operatore.
+- <a id="r8"></a>**R8** — Un 500 su una richiesta di Nova risponde con un `message` leggibile e tradotto che contiene un codice di riferimento; lo stesso codice è scritto nel log insieme all'eccezione, e il messaggio di [R3](#r3) lo mostra.
+- <a id="r9"></a>**R9** — Il messaggio aggiunto resta visibile finché l'utente non lo chiude.
+- <a id="r10"></a>**R10** — Sulle stesse richieste di [R1](#r1) e [R2](#r2), gli status non coperti da [R1](#r1)–[R3](#r3) e non già gestiti da Nova (403, 409, 419) mostrano una frase leggibile con lo status; il 413 ha una frase dedicata («il file caricato è troppo grande»).
+
+## Rischi
+
+- **Il patch di `Nova.request` vale per tutto ciò che gira in Nova**, compresi tool di terze
+  parti e degli shard: il codice nuovo interviene solo sui `POST` verso `/nova-api/` ([R4](#r4)),
+  e per il resto restituisce l'istanza originale senza toccarla.
+- **Il caso «nessuna risposta» non si riconosce con un interceptor**: l'interceptor di Nova lancia
+  un `TypeError` quando `response` è `undefined`, e uno aggiunto dopo non sa più URL e metodo. Per
+  questo si avvolgono la chiamata e la sua promise, non si aggiunge un interceptor.
+- **Dipendenza da un comportamento interno di Nova** (`Nova.request()` letto a ogni chiamata, le
+  due forme di chiamata di form e Action): un aggiornamento di Nova può cambiarlo senza errori, e
+  il messaggio smetterebbe di comparire in silenzio. Lo copre solo la prova a mano nel browser.
+- **Un errore nel wrapper romperebbe tutte le richieste di Nova** in ogni shard al bump: il
+  wrapper non deve mai lanciare eccezioni proprie e deve restituire sempre ciò che restituisce
+  l'originale.
+- **Su un 500 l'utente vede tre toast** (il `message` del server, il toast fisso, il messaggio
+  persistente): voluto, perché i primi due non si tolgono senza patchare il vendor; il primo
+  almeno diventa utile ([R8](#r8)).
+- **Action con `responseType: 'blob'`**: su un errore `data` è un Blob e va letto come testo prima
+  di cercare `errors`, come fa Nova.
+- **Le traduzioni JSON del package non arrivano al JavaScript di Nova da sole**: vanno registrate
+  con `Nova::translations()`, altrimenti i testi compaiono in inglese.
+- **Il package dichiara `laravel/framework ^10`**: il collegamento fra codice e log di [R8](#r8)
+  non può contare su strumenti presenti solo da Laravel 11.
+- **Molti errori in un solo salvataggio** possono produrre un messaggio troppo lungo: l'elenco va
+  limitato.
+- **Un rollback costa un bump in ogni shard**, come ogni modifica del package; non ci sono
+  migrazioni né API da riportare indietro.
+
+## Out of scope
+
+- Togliere o sostituire il toast fisso di Nova.
+- Portare l'utente al campo in errore (aprire il Tab, scorrere la pagina, aprire un Panel chiuso).
+- Validazione lato client prima del salvataggio.
+- Mostrare il dettaglio tecnico di un 500.
+- Correggere la causa dell'errore visto dal cliente il 17/12: se la si trova durante il lavoro,
+  va in un ticket a parte.
+
+## Moduli toccati
+
+Previsti, tutti in `wm-package`:
+
+- uno script nuovo in `resources/js/`, registrato accanto a `nova.js` — wrapper di
+  `Nova.request` e messaggio
+- `src/WmPackageServiceProvider.php` — registrazione dello script, delle traduzioni per Nova e
+  della risposta ai 500 con il codice di riferimento
+- `resources/lang/{it,en,fr,es,de}.json` — testi nuovi
+- `tests/Feature/…` — test Pest sul formato di `errors` (anche dentro un Flexible) e sulla
+  risposta ai 500
+
+In forestas solo il bump del puntatore di `wm-package`.

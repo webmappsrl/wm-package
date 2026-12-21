@@ -56,6 +56,7 @@ use Wm\WmPackage\Jobs\Import\ImportUgcMediaJob;
 use Wm\WmPackage\Models\App as AppModel;
 use Wm\WmPackage\Nova\Cards\ApiLinksCard\CardServiceProvider;
 use Wm\WmPackage\Nova\Cards\LayerAnalytics\CardServiceProvider as LayerAnalyticsCardServiceProvider;
+use Wm\WmPackage\Nova\ErrorDetails;
 use Wm\WmPackage\Nova\Fields\IconSelect\FieldServiceProvider;
 use Wm\WmPackage\Policies\AppPolicy;
 use Wm\WmPackage\Providers\EventServiceProvider;
@@ -160,6 +161,9 @@ class WmPackageServiceProvider extends PackageServiceProvider
             Nova::style('wm-nova-dropzone', __DIR__.'/../resources/css/nova-dropzone.css');
             Nova::script('wm-nova-overrides', __DIR__.'/../resources/js/nova.js');
             Nova::script('wm-geohub-where-selection', __DIR__.'/../resources/js/geohub-where-selection.js');
+            // Dettaglio degli errori nei salvataggi e nelle Action, con i suoi testi (oc:9181)
+            Nova::script('wm-nova-error-details', __DIR__.'/../resources/js/nova-error-details.js');
+            Nova::translations(ErrorDetails::translations());
             $this->addWmpackageToolsMenuItem();
         });
 

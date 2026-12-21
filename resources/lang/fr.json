@@ -173,5 +173,15 @@
     "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Utilisée dans les carrousels de taxonomies de la home de l'app quand un élément n'a pas d'Image URL. Une seule image : en charger une autre remplace l'actuelle.",
     "Preview": "Aperçu",
     "No items yet.": "Aucun élément.",
-    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Si laissé vide : on utilise l'image chargée sur la taxonomie choisie, et l'élément reste sans image si cette taxonomie n'en a pas — comme toujours pour les types de POI, qui ne peuvent pas en avoir. Si rempli, cette URL l'emporte."
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Si laissé vide : on utilise l'image chargée sur la taxonomie choisie, et l'élément reste sans image si cette taxonomie n'en a pas — comme toujours pour les types de POI, qui ne peuvent pas en avoir. Si rempli, cette URL l'emporte.",
+    "Details of the error": "Détail de l'erreur",
+    "Close": "Fermer",
+    "Server error. Reference code: :code": "Erreur du serveur. Code de référence : :code",
+    "Server error (:status). Please try again shortly.": "Erreur du serveur (:status). Réessayez dans quelques instants.",
+    "No response from the server: check your connection and try again.": "Aucune réponse du serveur : vérifiez votre connexion et réessayez.",
+    "The uploaded file is too large.": "Le fichier envoyé est trop volumineux.",
+    "Too many requests: wait a moment and try again.": "Trop de requêtes : patientez un instant et réessayez.",
+    "The request failed (:status).": "La requête a échoué (:status).",
+    "…and :count more": "…et :count de plus",
+    "block :position": "bloc :position"
 }

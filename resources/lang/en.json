@@ -744,5 +744,15 @@
     "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.",
     "Preview": "Preview",
     "No items yet.": "No items yet.",
-    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used."
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.",
+    "Details of the error": "Details of the error",
+    "Close": "Close",
+    "Server error. Reference code: :code": "Server error. Reference code: :code",
+    "Server error (:status). Please try again shortly.": "Server error (:status). Please try again shortly.",
+    "No response from the server: check your connection and try again.": "No response from the server: check your connection and try again.",
+    "The uploaded file is too large.": "The uploaded file is too large.",
+    "Too many requests: wait a moment and try again.": "Too many requests: wait a moment and try again.",
+    "The request failed (:status).": "The request failed (:status).",
+    "…and :count more": "…and :count more",
+    "block :position": "block :position"
 }
