@@ -5,10 +5,21 @@
 
 ## Modifiche ai requisiti
 
-- **[R5](overview.md#r5) vale solo per i campi con didascalia, autore e crediti** — deciso dal dev
-  il 21/12/2026, dopo la review. Il campo nascosto che porta l'id faceva comparire la matita, con
-  un form vuoto, su foto UGC e immagini delle tassonomie. Su quei campi il ritaglio torna a non
-  conservare le altre proprietà (sulle UGC l'impronta `sha256`).
+### 2026-12-21 — [R5](overview.md#r5) vale solo per i campi con didascalia, autore e crediti
+- **Requisito:** [R5](overview.md#r5)
+- **Effetto:** modificato
+- **Decide:** dev, dopo la review del 21/12/2026
+- **Perché:** il campo nascosto che porta l'id faceva comparire la matita, con un form vuoto, sulle
+  foto UGC e sulle immagini delle tassonomie, su tutti gli shard.
+- **Scartato:** tenere il campo nascosto ovunque, perché la matita vuota è una regressione visibile
+  e sulle UGC conservare le proprietà serve solo all'impronta `sha256`.
+- **Testo nuovo:**
+  > In un campo foto del package che ha didascalia, autore e crediti, una foto salvata da un
+  > ritaglio conserva tutte le `custom_properties` della foto che sostituisce, e la sua posizione
+  > nella galleria. Didascalia, autore e crediti sono quelli inviati dal form. La chiave tecnica con
+  > cui la foto ritagliata si ricollega a quella vecchia non resta salvata su nessun media. Sui campi
+  > senza didascalia, autore e crediti (foto UGC, immagini di `TaxonomyTerm` e `TaxonomyActivity`) il
+  > ritaglio non conserva le altre proprietà e la matita non compare.
 
 ## Divergenze dal piano, task per task
 

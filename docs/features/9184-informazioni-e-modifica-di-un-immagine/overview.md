@@ -1,5 +1,5 @@
 > Ticket: oc:9184
-> Stato: approvata il 2026-12-21
+> Stato: chiusa il 2026-12-21 · approvata il 2026-12-21
 
 # Informazioni e modifica di un'immagine — ritaglio delle foto in Nova
 
@@ -36,7 +36,7 @@ legge `nova-media-library.default-croppable`, che vale `true`. Gli shard che ten
 hanno lo stesso difetto, per esempio maphub sullo stesso bucket `wmfe`: per questo la correzione
 sta nel package.
 
-Correggere le forbici apre un percorso che oggi nessuno usa, perché non funziona. Salvare un
+Correggere le forbici apre un percorso che finora nessuno usava, perché non funzionava. Salvare un
 ritaglio non modifica la foto: il cropper crea un file nuovo, senza `id` (`Cropper.vue`, `onSave()`).
 Il pacchetto cancella il media vecchio con il suo file (`Media.php`, `removeDeletedMedia()`) e
 ne crea uno nuovo con le sole `customPropertiesFields` del form
@@ -63,24 +63,39 @@ doppione.
   porta un parametro di query in più rispetto a `getFullUrl()`, che resta l'indirizzo dello stesso
   file. Il ritaglio di una foto salvata mostra la foto anche quando il browser ha già in cache
   l'originale, scaricato come miniatura del form.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `adds the crop query to the original url only`
+  - Verifica: a mano — dev e agente, 2026-12-21: ritaglio in Chrome sulla traccia locale 759, con la foto visibile nel cropper
 - <a id="r2"></a>**R2** — Gli altri URL della foto (`form`, `indexView`, `detailView`, `preview`)
   restano identici a quelli di oggi: miniature, dettaglio e lente non cambiano.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `adds the crop query to the original url only`
 - <a id="r3"></a>**R3** — Gli URL temporanei firmati (`getTemporaryConversionUrls()`, campi con
   `temporary()`) non cambiano: un parametro in più ne invaliderebbe la firma.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `leaves temporary urls untouched`
 - <a id="r4"></a>**R4** — La correzione sta in una classe del package che estende `Images` di
   `ebess`. La usano i campi foto del package: `AbstractEcResource`, `AbstractUgcResource`,
   `Layer` («Image»), `TaxonomyTerm` e `TaxonomyActivity`. Uno shard con campi foto propri, costruiti
   con `Images` di `ebess`, è coperto solo se adotta la classe.
-- <a id="r5"></a>**R5** — Una foto salvata da un ritaglio conserva tutte le `custom_properties`
-  della foto che sostituisce, e la sua posizione nella galleria. Didascalia, autore e crediti
-  sono quelli inviati dal form. La chiave tecnica con cui la foto ritagliata si ricollega a quella
-  vecchia non resta salvata su nessun media.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `uses the croppable images field on the package photo fields`
+- <a id="r5"></a>**R5** — In un campo foto del package che ha didascalia, autore e crediti, una foto salvata da un
+  ritaglio conserva tutte le `custom_properties` della foto che sostituisce, e la sua posizione
+  nella galleria. Didascalia, autore e crediti sono quelli inviati dal form. La chiave tecnica con
+  cui la foto ritagliata si ricollega a quella vecchia non resta salvata su nessun media. Sui campi
+  senza didascalia, autore e crediti (foto UGC, immagini di `TaxonomyTerm` e `TaxonomyActivity`) il
+  ritaglio non conserva le altre proprietà e la matita non compare.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `keeps the custom properties of the photo a crop replaces`
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `does not add the hidden field to fields without photo properties`
 - <a id="r6"></a>**R6** — Sotto ogni campo foto che usa la classe, nel form, un testo avvisa che
   ritagliare o ruotare una foto la sostituisce ed elimina l'originale. Il testo è tradotto in
   tutte le lingue del package.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `warns that a crop deletes the original`
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `keeps the crop warning after a help text set by the resource`
 - <a id="r7"></a>**R7** — I campi immagine di `App` e il logo dei layer non hanno le forbici.
+  - Verifica: [CroppableImagesTest.php](../../../tests/Feature/Nova/CroppableImagesTest.php) › `removes the scissors from app images and the layer logo`
 
 ## Rischi
+
+Quelli ancora aperti sono ripresi in `docs/knowledge/media-e-avatar.md`, dove li ritrova chi tocca
+i campi foto.
 
 - **Il ritaglio elimina l'originale.** È il comportamento del pacchetto e resta: l'originale non si
   archivia. Il redattore è avvisato dal testo sotto il campo ([R6](#r6)). Decisione del dev
@@ -90,14 +105,13 @@ doppione.
   del salvataggio resta vuoto. Dopo il salvataggio la foto è riletta dal campo e si ritaglia.
   Decisione del dev (21/12/2026): non si copre, si ritaglia dopo aver salvato.
 - **Il ritaglio cambia l'indirizzo della foto.** Il media nuovo ha un `id` nuovo. Succede lo stesso
-  oggi quando si cancella una foto e se ne carica un'altra.
-- **URL che ha già una query string.** Il parametro va aggiunto con `&` invece di `?`, altrimenti
-  l'URL si rompe. Oggi `getFullUrl()` su S3 non ha query string, ma un disk diverso potrebbe averla.
+  quando si cancella una foto e se ne carica un'altra.
 - **Aggiornamento di `ebess`** (`^5.0`). La classe si appoggia su `getConversionUrls()`, sul campo
-  nascosto in `customPropertiesFields` e sulla copia delle `custom_properties` fatta dal JS. Se una
-  versione futura cambia uno di questi punti, va riallineata: i test PHP non vedono il JS.
+  nascosto in `customPropertiesFields`, sulla copia delle `custom_properties` fatta dal JS e
+  sull'ordine delle foto per indice della richiesta. Se una versione futura cambia uno di questi
+  punti, va riallineata: i test PHP non vedono il JS.
 - **Ordine di rilascio.** Gli shard che adottano la classe ne dipendono: si mergia prima il package,
-  poi lo shard aggiorna il puntatore nello stesso commit della propria parte.
+  poi lo shard aggiorna il puntatore.
 
 ## Out of scope
 
@@ -115,6 +129,8 @@ doppione.
 - `src/Nova/Fields/Images.php` (nuovo)
 - `src/Nova/AbstractEcResource.php`, `src/Nova/AbstractUgcResource.php`, `src/Nova/Layer.php`,
   `src/Nova/TaxonomyTerm.php`, `src/Nova/TaxonomyActivity.php`, `src/Nova/App.php`
-- `resources/lang/*.json`
-- `tests/` — test della classe
-- `docs/knowledge/media-e-avatar.md` — alla chiusura
+- `resources/lang/de.json`, `en.json`, `es.json`, `fr.json`, `it.json`
+- `phpunit.xml.dist`
+- `tests/Feature/Nova/CroppableImagesTest.php` (nuovo), `tests/Feature/Media/ImageCreditsTest.php`,
+  `tests/Feature/TaxonomyActivityImageTest.php`
+- `docs/features/9184-informazioni-e-modifica-di-un-immagine/`

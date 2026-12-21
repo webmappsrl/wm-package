@@ -1,4 +1,5 @@
 > Ticket: oc:9184
+> Stato: seguito, con 2 divergenze annotate in notes.md
 
 # Ritaglio delle foto in Nova — piano (wm-package)
 
