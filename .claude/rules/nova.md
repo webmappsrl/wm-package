@@ -81,6 +81,9 @@ Si applica quando tocchi Resource, campi, action o card Nova del package.
   (`Nova::__()`): una stringa italiana lì è una chiave di traduzione italiana, anche senza `__()`.
   `Filter::name()` invece non traduce `$name`: per un nome traducibile si ridefinisce `name()` con
   `__()` (oc:8672).
+- Un campo foto nuovo si costruisce con `Wm\WmPackage\Nova\Fields\Images`, non con `Images` di
+  ebess: con quello di ebess le forbici aprono una finestra vuota e un ritaglio perde le proprietà
+  della foto. Su un campo con misure fisse (icone, splash) si mette `->croppable(false)` (oc:9184).
 - `replicate()` su un media lascia la copia con una foto che risponde 404: si usa `Media::copy()`,
   che però va affiancato da due controlli — vedi [docs/knowledge/media-e-avatar.md](../../docs/knowledge/media-e-avatar.md) (oc:8967).
 - **`->showOnDetail()` su un `Repeater` con preset custom rompe la detail view**: sul dettaglio

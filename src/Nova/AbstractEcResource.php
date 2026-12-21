@@ -3,7 +3,6 @@
 namespace Wm\WmPackage\Nova;
 
 use Carbon\Carbon;
-use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -20,6 +19,7 @@ use Outl1ne\MultiselectField\Multiselect;
 use Wm\WmPackage\Nova\Concerns\BuildsTaxonomyFields;
 use Wm\WmPackage\Nova\Concerns\ScopedToEditableApps;
 use Wm\WmPackage\Nova\Fields\ImageCredits;
+use Wm\WmPackage\Nova\Fields\Images as WmImages;
 use Wm\WmPackage\Nova\Filters\FeaturesByLayerFilter;
 use Wm\WmPackage\Services\StorageService;
 
@@ -34,7 +34,7 @@ abstract class AbstractEcResource extends AbstractGeometryResource
         return [
             ...parent::fields($request),
             // Didascalia, autore e credits su ogni foto (oc:8959).
-            Images::make('Image', 'default')->customPropertiesFields(ImageCredits::fields()),
+            WmImages::make('Image', 'default')->customPropertiesFields(ImageCredits::fields()),
         ];
     }
 

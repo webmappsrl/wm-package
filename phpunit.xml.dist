@@ -65,6 +65,7 @@
       <exclude>tests/Feature/Nova/Actions/SyncEcTaxonomyWhereActionTest.php</exclude>
       <exclude>tests/Feature/Nova/App/TranslationsBuilderSaveTest.php</exclude>
       <exclude>tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php</exclude>
+      <exclude>tests/Feature/Nova/CroppableImagesTest.php</exclude>
       <exclude>tests/Feature/Nova/AppConfigHomeTaxonomyLayoutsTest.php</exclude>
       <exclude>tests/Feature/Nova/AppConfigOverlaysTitleLayoutTest.php</exclude>
       <exclude>tests/Feature/Nova/AppIconSplashDimensionsValidationTest.php</exclude>
@@ -174,6 +175,7 @@
       <file>tests/Feature/Nova/Actions/SyncEcTaxonomyWhereActionTest.php</file>
       <file>tests/Feature/Nova/App/TranslationsBuilderSaveTest.php</file>
       <file>tests/Feature/Nova/AppConfigHomeHorizontalScrollTest.php</file>
+      <file>tests/Feature/Nova/CroppableImagesTest.php</file>
       <file>tests/Feature/Nova/AppConfigOverlaysTitleLayoutTest.php</file>
       <file>tests/Feature/Nova/AppIconSplashDimensionsValidationTest.php</file>
       <file>tests/Feature/Nova/ConfigDetailAuthorizationInheritanceTest.php</file>

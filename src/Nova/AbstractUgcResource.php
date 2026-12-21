@@ -3,7 +3,6 @@
 namespace Wm\WmPackage\Nova;
 
 use App\Nova\User;
-use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +15,7 @@ use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Http\Requests\NovaRequest;
 use Wm\WmPackage\Nova\Actions\CopyUgc;
 use Wm\WmPackage\Nova\Actions\ExportTo;
+use Wm\WmPackage\Nova\Fields\Images as WmImages;
 use Wm\WmPackage\Nova\Fields\PropertiesPanel;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Nova\Filters\FormSchemaFilter;
@@ -75,7 +75,7 @@ abstract class AbstractUgcResource extends AbstractGeometryResource
             MorphToMany::make(__('Taxonomy Wheres'), 'taxonomyWheres', TaxonomyWhere::class)
                 ->display('name')
                 ->collapsedByDefault(),
-            Images::make(__('Image'), 'default')->hideFromIndex(),
+            WmImages::make(__('Image'), 'default')->hideFromIndex(),
             Text::make(__('Media'))
                 ->resolveUsing(function ($value, $model) {
                     $count = $model->getMedia()->count();
