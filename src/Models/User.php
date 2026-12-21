@@ -347,22 +347,27 @@ class User extends Authenticatable implements HasMedia, JWTSubject
     }
 
     /**
-     * Se l'utente può lavorare sui contenuti EC dell'app: ha il permesso, e di quell'app è owner
-     * oppure vi è assegnato.
+     * Se l'utente può fare una certa cosa su una certa app: ha il permesso, e di quell'app è
+     * owner oppure vi è assegnato.
      *
-     * È il punto unico che le policy chiamano al posto di `ownsApp()` per `view` e `update`.
+     * È il punto unico che le policy chiamano al posto di `ownsApp()` per `view` e `update`, e
+     * il permesso glielo passano: `manage-ec-tracks` la policy delle tracce, `manage-ec-pois`
+     * quella dei POI, e così via. I permessi sono per modello proprio perché un ruolo può
+     * volerne solo alcuni (oc:9158).
      *
      * Le due condizioni rispondono a domande diverse, e servono entrambe: il permesso dice
-     * **cosa** quell'utente può toccare — i contenuti EC — e l'app dice **dove**. Prima il
-     * permesso non c'era e l'ambito faceva anche il lavoro dell'altro, così un ruolo non diceva
-     * niente di quello che la persona sa fare (oc:9158).
+     * **cosa** quell'utente può toccare e l'app dice **dove**. Prima il permesso non c'era e
+     * l'ambito faceva anche il lavoro dell'altro, così un ruolo non diceva niente di quello che
+     * la persona sa fare.
      *
      * `delete` resta su `ownsApp()`: cancellare non è editare, e in produzione i dati sono
      * permanenti.
+     *
+     * @param  string  $permission  una delle costanti `MANAGE_*` di `RolesAndPermissionsService`
      */
-    public function canEditApp(?int $appId): bool
+    public function canEditApp(?int $appId, string $permission): bool
     {
-        return $this->can(RolesAndPermissionsService::MANAGE_EC_CONTENT)
+        return $this->can($permission)
             && $this->editableAppIds()->contains($appId);
     }
 

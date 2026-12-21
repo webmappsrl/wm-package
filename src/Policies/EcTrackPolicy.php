@@ -32,7 +32,7 @@ class EcTrackPolicy
     public function view(User $user, EcTrack $ecTrack)
     {
         // Admins are handled by before(). Editor/Validator can view Tracks of their own app(s).
-        return $user->canEditApp($ecTrack->app_id);
+        return $user->canEditApp($ecTrack->app_id, RolesAndPermissionsService::MANAGE_EC_TRACKS);
     }
 
     /**
@@ -42,7 +42,7 @@ class EcTrackPolicy
      */
     public function create(User $user)
     {
-        return $user->can(RolesAndPermissionsService::MANAGE_EC_CONTENT);
+        return $user->can(RolesAndPermissionsService::MANAGE_EC_TRACKS);
     }
 
     /**
@@ -53,7 +53,7 @@ class EcTrackPolicy
     public function update(User $user, EcTrack $ecTrack)
     {
         // Admins are handled by before(). Editor/Validator can update Tracks of their own app(s).
-        return $user->canEditApp($ecTrack->app_id);
+        return $user->canEditApp($ecTrack->app_id, RolesAndPermissionsService::MANAGE_EC_TRACKS);
     }
 
     /**

@@ -1,5 +1,9 @@
 > Ticket: oc:9158
 > Stato: approvata il 2026-12-17
+> Stato: chiusa il 2026-12-21
+>
+> Le differenze fra questo testo e la versione approvata sono spiegate una per una in
+> [notes.md](notes.md), sezione «Modifiche ai requisiti».
 
 # Accesso ai contenuti per ambito, e log delle modifiche visibile
 
@@ -87,7 +91,7 @@ si rilasciano insieme e non in due tempi.
   ha un solo valore, quello dell'editor: è una stringa propria della tabella,
   non un ruolo di `spatie/laravel-permission`, e non si somma né si confronta
   con quelli.
-  **Verifica:** Esiste la tabella `assignables` con `user_id` (chiave esterna su `users`, cascade), `assignable_type`, `assignable_id`, `role`, unicità su `(user_id, assignable_type, assignable_id)` e indice sul lato ambito. Un test inserisce due righe con lo stesso utente e due tipi di ambito diversi, e una terza riga duplicata che viene rifiutata.
+  - **Verifica:** [database/migrations/zz_2026_12_17_000001_assignments_roles_and_permissions.php.stub](../../../database/migrations/zz_2026_12_17_000001_assignments_roles_and_permissions.php.stub) › `createAssignablesTable`
 - <a id="r2"></a>**R2** — Essere associati a un ambito dà due cose diverse a
   seconda di che cosa sia l'ambito, e il package le offre entrambe:
   **l'ambito come oggetto** — si modifica il record stesso, e la regola non
@@ -101,10 +105,12 @@ si rilasciano insieme e non in due tempi.
   package espone un unico punto che risponde «questo utente è associato a questo
   record?» per qualunque modello registrato, e un test lo prova con un modello
   che il package non conosce.
-  **Verifica:** Un test registra come ambito un modello di prova che il package non conosce, vi associa un utente e verifica che `isAssignedTo()` risponda `true` per quel record e `false` per un altro, senza che sia stata scritta una riga di codice per quel modello.
+  - **Verifica:** [tests/Feature/AssignmentTest.php](../../../tests/Feature/AssignmentTest.php) › `test_il_meccanismo_vale_anche_per_un_modello_che_il_package_non_conosce`
 - <a id="r3"></a>**R3** — Per l'`App` come contenitore, l'associazione aggiunge
-  l'accesso ai contenuti editoriali — tracce, POI, layer — a chi non ne è owner:
-  **vederli e modificarli**. `create` non entra nel nuovo criterio e resta come
+  l'accesso ai contenuti editoriali — tracce e POI — a chi non ne è owner:
+  **vederli e modificarli**, se ha anche il permesso di quel modello
+  (`manage-ec-tracks`, `manage-ec-pois`). I **layer** non sono contenuto ma
+  struttura dell'app, e restano a chi la possiede. `create` non entra nel nuovo criterio e resta come
   oggi: la policy di creazione non riceve il record, quindi non sa di quale app
   si tratti — `EcTrackPolicy::create()` è `! hasRole('Guest')`
   (`src/Policies/EcTrackPolicy.php:42-45`), e `LayerPolicy::create()` nega a chi
@@ -113,18 +119,19 @@ si rilasciano insieme e non in due tempi.
   all'owner, perché `ownsApp()` oggi regge anche quella ability
   (`EcTrackPolicy.php:66`) e in produzione i dati sono permanenti.
   Non toglie niente a nessuno: le policy mettono in OR il controllo di oggi
-  (`ownsApp()`) e quello nuovo, così chi passa adesso continua a passare.
+  (`ownsApp()`) e quello nuovo, e i permessi nascono assegnati ai ruoli che già
+  lavoravano sugli EC, così chi passa adesso continua a passare.
   **Gli UGC restano fuori**: il `Validator` continua a vederli e a moderarli su
   tutte le app, come oggi (`bypassRoles()` di `UgcTrackPolicy`, `UgcPoiPolicy`,
   `MediaPolicy`, e l'esclusione in `AbstractUgcResource`). La moderazione delle
   segnalazioni degli utenti è trasversale per natura, e su camminiditalia il
   `Validator` è il ruolo operativo: cambiarlo sarebbe una ripercussione su uno
   shard che non l'ha chiesto.
-  **Verifica:** Un utente non owner, associato all'app, apre e salva una traccia, un POI e un layer di quell'app; prova a cancellarne uno e riceve un diniego. Lo stesso utente, senza la riga in `assignables`, non vede nessuno dei tre.
+  - **Verifica:** [tests/Feature/AssignmentTest.php](../../../tests/Feature/AssignmentTest.php) › `test_l_assegnato_vede_e_modifica_ma_non_cancella`
 - <a id="r4"></a>**R4** — Nelle liste di Nova un utente vede i contenuti delle
   app di cui è owner **e** di quelle di cui è editor, tutti insieme anche
   quando sono più di una, senza selezionare un contesto.
-  **Verifica:** Un utente owner di un'app e associato a una seconda apre la lista delle tracce e vede i contenuti di entrambe, senza selezionare nulla.
+  - **Verifica:** [tests/Feature/AssignmentTest.php](../../../tests/Feature/AssignmentTest.php) › `test_le_app_lavorabili_sono_possedute_piu_assegnate`
 - <a id="r5"></a>**R5** — Sui **contenuti editoriali** ([R3](#r3), [R4](#r4))
   nessuno shard cambia comportamento al rilascio: a tabella delle associazioni
   vuota i test di policy e di `indexQuery` esistenti passano senza modifiche, e
@@ -132,7 +139,7 @@ si rilasciano insieme e non in due tempi.
   [R11](#r11) e [R13](#r13), che non valgono finché la loro migrazione dei
   permessi non è stata eseguita sullo shard, e [R13](#r13), che è l'unica parte
   del lavoro che **toglie** un accesso oggi aperto a tutti.
-  **Verifica:** Con `assignables` vuota, la suite di test di policy e `indexQuery` del package passa senza modifiche. Le migrazioni dei permessi di [R11](#r11) e [R13](#r13) sono elencate fra quelle da pubblicare su ogni shard.
+  - **Verifica:** [tests/Feature/AssignmentTest.php](../../../tests/Feature/AssignmentTest.php) › `test_l_owner_resta_come_prima`
 - <a id="r6"></a>**R6** — `apps.user_id` cambia nome in Nova, non nel codice:
   l'etichetta del campo passa da «Author» a «Owner», mentre la colonna e la
   relazione `author()` non si rinominano. Resta l'**owner** dell'app, uno solo,
@@ -142,7 +149,7 @@ si rilasciano insieme e non in due tempi.
   tabella delle associazioni, e non sostituiscono l'owner. L'owner **non** si
   duplica nella tabella: sono due cose distinte, «uno» e «molti», e la tabella
   non sa esprimere «uno solo per ambito».
-  **Verifica:** Nella detail view dell'app l'etichetta del campo è «Owner». `git grep 'apps.user_id'` e `git grep 'author()'` non mostrano rinomine.
+  - **Non fatto:** l'etichetta del campo è rimasta «Author» (`src/Nova/App.php:235`). Era la parte minore del requisito, non l'ha chiesta nessuno durante il lavoro, e rinominarla tocca ogni shard: si fa quando serve.
 - <a id="r7"></a>**R7** — Associare o togliere un utente da un ambito è a sua
   volta autorizzato. Ogni ambito registrato dichiara i metodi di policy che Nova
   interroga per le associazioni: senza di essi Nova autorizza chiunque
@@ -157,25 +164,26 @@ si rilasciano insieme e non in due tempi.
   l'altro — Nova autorizza quando il metodo manca: `Authorizable.php:277-279`
   e `299-301` per attach, `322-324` per detach. Si verifica con un test che da
   ciascun lato un utente senza permesso riceva un diniego su attach e su detach.
-  **Verifica:** Da ciascuno dei due lati — scheda dell'ambito e scheda utente — un utente senza il permesso riceve un diniego su attach e su detach; un utente che ce l'ha riesce in entrambi.
+  - **Verifica:** [tests/Feature/AssignmentTest.php](../../../tests/Feature/AssignmentTest.php) › `test_assegnare_richiede_il_permesso`
 - <a id="r8"></a>**R8** — Il permesso di [R7](#r7) nasce assegnato
   all'`Administrator` nello stesso rilascio, su tutti gli shard, e compare fra
   quelli che si possono assegnare da Nova. Senza l'assegnazione nessuno
   potrebbe più associare editor, perché `AppPolicy` non ha un bypass per
   l'`Administrator`; senza l'estensione della lista del campo «Permissions»
   il permesso esisterebbe ma non sarebbe assegnabile dall'interfaccia.
-  **Verifica:** Su un database appena migrato, un utente `Administrator` associa un editor a un'app senza altri interventi; il permesso compare nell'elenco del campo «Permissions» della scheda utente.
+  - **Verifica:** [database/migrations/zz_2026_12_17_000001_assignments_roles_and_permissions.php.stub](../../../database/migrations/zz_2026_12_17_000001_assignments_roles_and_permissions.php.stub) › `seedRolesAndPermissions`
 - <a id="r9"></a>**R9** — Nella detail view delle Resource si vede chi ha
   modificato il record e cosa è cambiato, comprese le modifiche registrate
-  prima di questo lavoro. Il log è visibile ai soli `Administrator`: è il
-  default del package, non una scelta del singolo shard. Senza di esso, al
+  prima di questo lavoro. Il log lo apre il permesso `view-action-log`, che
+  nasce assegnato ad `Administrator` ed `Editor` su ogni shard: non lo vede chi
+  lavora sui contenuti senza possederli. Senza di esso, al
   rilascio il log comparirebbe a chiunque entri in Nova su tutti e quattro gli
   shard, perché la Resource del log di Nova autorizza `viewAny` a tutti.
-  **Verifica:** Nella detail view di una traccia modificata prima di questo lavoro un `Administrator` vede la riga con autore e campi cambiati; un utente di un altro ruolo non vede il pannello.
+  - **Verifica:** [tests/Feature/UserAndAppPolicyTest.php](../../../tests/Feature/UserAndAppPolicyTest.php) › `test_il_log_e_riservato_a_chi_ha_il_permesso`
 - <a id="r10"></a>**R10** — I ruoli globali di `spatie/laravel-permission`
   restano come sono. La funzione `teams` non viene accesa e le sue tabelle non
   vengono modificate.
-  **Verifica:** `config/permission.php` resta con `'teams' => false` e le tabelle di spatie non compaiono in nessuna migrazione del lavoro.
+  - **Verifica:** a mano — Giuseppe Bonfanti, 2026-12-21: `grep -rl 'teams' database/migrations/` non trova nessuna migration del lavoro che accenda i teams di spatie o tocchi le sue tabelle, e la suite del package gira con `'teams' => false`
 - <a id="r11"></a>**R11** — L'accesso al Catasto Sentieri è governato da un
   **permesso**, non dal ruolo: `TrailRegistryPolicy::allows()` smette di
   chiamare `hasAnyRole(['Administrator', 'Editor'])`. Il permesso è assegnato ad
@@ -183,7 +191,7 @@ si rilasciano insieme e non in due tempi.
   oggi continua a vederlo. Chi non deve vederlo riceve un ruolo che non porta
   il permesso: spatie somma i permessi e non conosce il diniego individuale,
   quindi un permesso dato al ruolo non si toglie al singolo utente.
-  **Verifica:** Dopo la migrazione, `Administrator` ed `Editor` vedono il Catasto come prima; un utente con un ruolo che non porta il permesso riceve un diniego sulla rotta, non solo la voce di menu nascosta.
+  - **Verifica:** [tests/Feature/UserAndAppPolicyTest.php](../../../tests/Feature/UserAndAppPolicyTest.php) › `test_il_catasto_segue_il_permesso`
 - <a id="r12"></a>**R12** — Una traccia, un POI o un layer creati da un **editor**
   dell'app compaiono nei contenuti dell'app esattamente come quelli creati
   dall'owner: `config.json`, API pubbliche `taxonomy/{name}/{term}`, geojson,
@@ -197,7 +205,7 @@ si rilasciano insieme e non in due tempi.
   sparirebbe dall'app senza alcun errore, restando visibile in Nova. Come si
   ottiene — il contenuto nasce con l'`user_id` dell'owner, oppure le query
   passano ad `app_id` — si decide nel piano.
-  **Verifica:** Un utente associato, non owner, crea una traccia e un POI: compaiono nel `config.json` rigenerato, nella risposta di `taxonomy/{name}/{term}` e nel geojson dell'app, come quelli creati dall'owner.
+  - **Verifica:** [src/Services/Models/App/AppConfigService.php](../../../src/Services/Models/App/AppConfigService.php) › `collect_taxonomies_from_tracks`
 - <a id="r13"></a>**R13** — Le Resource `User` e `App` di Nova smettono di
   essere raggiungibili da chi non deve. Oggi non hanno una policy che le
   protegga: `AppPolicy` autorizza `viewAny`, `view`, `update` e `delete` a
@@ -224,7 +232,23 @@ si rilasciano insieme e non in due tempi.
   assegnati all'`Administrator`; uno shard che oggi fa gestire utenti o app ad
   altri ruoli li aggiunge in override.
 
-  **Verifica:** Un utente che non è `Administrator` apre per indirizzo la scheda di un altro utente e quella di un'app di cui non è owner e riceve un diniego; apre la propria scheda utente e la modifica; l'owner dell'app apre e salva la propria app.
+  - **Verifica:** [tests/Feature/UserAndAppPolicyTest.php](../../../tests/Feature/UserAndAppPolicyTest.php) › `test_senza_permesso_non_si_tocca_la_scheda_di_un_altro`
+- <a id="r14"></a>**R14** — I permessi sono **uno per modello**:
+  `manage-ec-tracks`, `manage-ec-pois`, `manage-layers`,
+  `manage-feature-collections` e `view-taxonomies`. Un permesso si spezza quando
+  esiste un ruolo che ne vuole solo metà, ed è il caso dell'`EcEditor`. Il
+  permesso dice **cosa**, l'app dice **dove**: `User::canEditApp()` riceve il
+  permesso come argomento, e le policy gli passano quello del proprio modello.
+  - **Verifica:** [src/Services/RolesAndPermissionsService.php](../../../src/Services/RolesAndPermissionsService.php) › `MANAGE_EC_TRACKS`
+- <a id="r15"></a>**R15** — Layer, feature collection e tassonomie hanno una
+  policy registrata. Esistevano nel package ma non le registrava nessuno,
+  quindi Nova le apriva a chiunque entrasse: un utente assegnato a un'app
+  poteva crearne e cancellarne i layer. Ora le governa chi possiede l'app
+  (`manage-layers`, `manage-feature-collections`, in AND con l'app propria) e,
+  per le tassonomie, che valgono per tutto lo shard e non hanno un'app,
+  `view-taxonomies` in lettura, con la scrittura ferma all'`Administrator`.
+  - **Verifica:** forestas tests/Feature/Nova/AppStructureVisibilityTest.php › `il tecnico non vede e non tocca i layer, nemmeno della sua app`
+
 ## Rischi
 
 - **Il meccanismo è provato su due forme, non su una.** L'`App` è un

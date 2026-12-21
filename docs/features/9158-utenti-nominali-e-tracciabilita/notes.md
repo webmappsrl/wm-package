@@ -11,7 +11,295 @@ ancorarsi: da lì in poi il confronto si fa con
 
 ## Modifiche ai requisiti
 
-Nessuna finora.
+### 2026-12-21 — la verifica del requisito primo punta al test che la dimostra
+
+- **Requisito:** [R1](overview.md#r1)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Un utente può essere associato a uno o più ambiti, con un ruolo per ciascuno. L'associazione
+  > vive in una tabella del package, e l'ambito è **polimorfico**: qualunque modello con una
+  > tabella può essere registrato come ambito, anche se vive in uno shard e il package non lo
+  > conosce. È il motivo per cui non c'è una foreign key sull'ambito: una chiave esterna
+  > vincolerebbe la tabella ai soli modelli noti al momento della migration, cioè a quelli del
+  > package. In questo rilascio il ruolo sul legame ha un solo valore, quello dell'editor: è una
+  > stringa propria della tabella, non un ruolo di `spatie/laravel-permission`, e non si somma
+  > né si confronta con quelli.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — la verifica del requisito secondo punta al test che la dimostra
+
+- **Requisito:** [R2](overview.md#r2)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Essere associati a un ambito dà due cose diverse a seconda di che cosa sia l'ambito, e il
+  > package le offre entrambe: **l'ambito come oggetto** — si modifica il record stesso, e la
+  > regola non dipende da quale modello sia: vale per qualunque ambito registrato, senza codice
+  > specifico; **l'ambito come contenitore** — si modificano i contenuti, che sono altri record,
+  > e lì la strada dall'ambito al contenuto è propria di ogni tipo (per l'`App` è la colonna
+  > `app_id`, per un `Layer` sarebbe la tabella `layerables`). Per ogni contenitore si scrive
+  > una classe con due metodi: se un utente può toccare un record, e come si filtra la lista.
+  > Una volta per contenitore, non per utente né per ruolo. Si verifica così: il package espone
+  > un unico punto che risponde «questo utente è associato a questo record?» per qualunque
+  > modello registrato, e un test lo prova con un modello che il package non conosce.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-19 — i contenuti chiedono il permesso del proprio modello, e i layer non sono contenuto
+
+- **Requisito:** [R3](overview.md#r3)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Per l'`App` come contenitore, l'associazione aggiunge l'accesso ai contenuti editoriali —
+  > tracce e POI — a chi non ne è owner: **vederli e modificarli**, se ha anche il permesso di
+  > quel modello (`manage-ec-tracks`, `manage-ec-pois`). I **layer** non sono contenuto ma
+  > struttura dell'app, e restano a chi la possiede. `create` non entra nel nuovo criterio e
+  > resta come oggi: la policy di creazione non riceve il record, quindi non sa di quale app si
+  > tratti — `EcTrackPolicy::create()` è `! hasRole('Guest')`
+  > (`src/Policies/EcTrackPolicy.php:42-45`), e `LayerPolicy::create()` nega a chi è `Editor`
+  > (`LayerPolicy.php:41-48`). Che il contenuto creato finisca nell'app giusta è compito di
+  > [R12](overview.md#r12), non dell'associazione. `delete` resta all'owner, perché `ownsApp()` oggi regge
+  > anche quella ability (`EcTrackPolicy.php:66`) e in produzione i dati sono permanenti. Non
+  > toglie niente a nessuno: le policy mettono in OR il controllo di oggi (`ownsApp()`) e quello
+  > nuovo, e i permessi nascono assegnati ai ruoli che già lavoravano sugli EC, così chi passa
+  > adesso continua a passare. **Gli UGC restano fuori**: il `Validator` continua a vederli e a
+  > moderarli su tutte le app, come oggi (`bypassRoles()` di `UgcTrackPolicy`, `UgcPoiPolicy`,
+  > `MediaPolicy`, e l'esclusione in `AbstractUgcResource`). La moderazione delle segnalazioni
+  > degli utenti è trasversale per natura, e su camminiditalia il `Validator` è il ruolo
+  > operativo: cambiarlo sarebbe una ripercussione su uno shard che non l'ha chiesto.
+
+L'associazione da sola non basta più: serve anche il permesso del modello — `manage-ec-tracks`
+per le tracce, `manage-ec-pois` per i POI — perché il ruolo dica qualcosa di quello che la persona
+sa fare. Parole del dev: *«insieme abbiamo deciso che il ruolo ecEditor può operare sugli ec»*.
+I layer sono usciti dall'elenco dei contenuti con la richiesta *«al momento togliere layer e
+featurecollection dalla visibilità di un ecEditor»*: sono struttura dell'app, e li governa chi la
+possiede ([R15](overview.md#r15)).
+
+### 2026-12-21 — la verifica del requisito quarto punta al test che la dimostra
+
+- **Requisito:** [R4](overview.md#r4)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Nelle liste di Nova un utente vede i contenuti delle app di cui è owner **e** di quelle di
+  > cui è editor, tutti insieme anche quando sono più di una, senza selezionare un contesto.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — la verifica del requisito quinto punta al test che la dimostra
+
+- **Requisito:** [R5](overview.md#r5)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Sui **contenuti editoriali** ([R3](overview.md#r3), [R4](overview.md#r4)) nessuno shard cambia comportamento al
+  > rilascio: a tabella delle associazioni vuota i test di policy e di `indexQuery` esistenti
+  > passano senza modifiche, e nessuna migrazione di **dati** è necessaria. Fanno eccezione,
+  > dichiarata: [R11](overview.md#r11) e [R13](overview.md#r13), che non valgono finché la loro migrazione dei
+  > permessi non è stata eseguita sullo shard, e [R13](overview.md#r13), che è l'unica parte del lavoro che
+  > **toglie** un accesso oggi aperto a tutti.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — l'etichetta «Owner» non è stata cambiata
+
+- **Requisito:** [R6](overview.md#r6)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > `apps.user_id` cambia nome in Nova, non nel codice: l'etichetta del campo passa da «Author»
+  > a «Owner», mentre la colonna e la relazione `author()` non si rinominano. Resta l'**owner**
+  > dell'app, uno solo, con il diritto di modificarla. `ownsApp()` resta come è scritto oggi e
+  > continua a comporre i contenuti dell'app. Gli **editor** dell'app sono una cosa nuova e
+  > possono essere molti: stanno nella tabella delle associazioni, e non sostituiscono l'owner.
+  > L'owner **non** si duplica nella tabella: sono due cose distinte, «uno» e «molti», e la
+  > tabella non sa esprimere «uno solo per ambito».
+
+### 2026-12-21 — l'etichetta «Owner» resta da cambiare
+
+- **Requisito:** [R6](overview.md#r6)
+- **Effetto:** non fatto
+- **Decide:** dev
+
+Il resto di [R6](overview.md#r6) vale — l'owner resta uno solo, gli editor stanno nella tabella —
+ma il campo in Nova si chiama ancora «Author». Nessuno l'ha chiesta durante il lavoro e la
+rinomina si vede su tutti e quattro gli shard: si fa quando serve a qualcuno.
+
+### 2026-12-21 — la verifica del requisito settimo punta al test che la dimostra
+
+- **Requisito:** [R7](overview.md#r7)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Associare o togliere un utente da un ambito è a sua volta autorizzato. Ogni ambito
+  > registrato dichiara i metodi di policy che Nova interroga per le associazioni: senza di essi
+  > Nova autorizza chiunque (`Authorizable.php:277-279`, `299-301`), e un qualunque utente di
+  > Nova potrebbe aggiungersi come editor di qualunque app. Quei metodi controllano un
+  > **permesso**, non un ruolo, e il permesso è uno solo per tutti gli ambiti: chi può assegnare
+  > un ambito può assegnarsi qualunque ambito, quindi è già un potere amministrativo e dividerlo
+  > per tipo non aggiunge niente. I metodi esistono su **entrambi i lati** da cui Nova espone
+  > l'associazione — la scheda dell'ambito e quella dell'utente — e comprendono `detach`: Nova
+  > interroga la policy della Resource da cui si parte, quindi coprirne uno solo lascia aperto
+  > l'altro — Nova autorizza quando il metodo manca: `Authorizable.php:277-279` e `299-301` per
+  > attach, `322-324` per detach. Si verifica con un test che da ciascun lato un utente senza
+  > permesso riceva un diniego su attach e su detach.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — la verifica del requisito ottavo punta al test che la dimostra
+
+- **Requisito:** [R8](overview.md#r8)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Il permesso di [R7](overview.md#r7) nasce assegnato all'`Administrator` nello stesso rilascio, su tutti
+  > gli shard, e compare fra quelli che si possono assegnare da Nova. Senza l'assegnazione
+  > nessuno potrebbe più associare editor, perché `AppPolicy` non ha un bypass per
+  > l'`Administrator`; senza l'estensione della lista del campo «Permissions» il permesso
+  > esisterebbe ma non sarebbe assegnabile dall'interfaccia.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-19 — il log si apre con un permesso, e lo ha anche l'Editor
+
+- **Requisito:** [R9](overview.md#r9)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Nella detail view delle Resource si vede chi ha modificato il record e cosa è cambiato,
+  > comprese le modifiche registrate prima di questo lavoro. Il log lo apre il permesso
+  > `view-action-log`, che nasce assegnato ad `Administrator` ed `Editor` su ogni shard: non lo
+  > vede chi lavora sui contenuti senza possederli. Senza di esso, al rilascio il log
+  > comparirebbe a chiunque entri in Nova su tutti e quattro gli shard, perché la Resource del
+  > log di Nova autorizza `viewAny` a tutti.
+
+Il requisito approvato lo riservava agli `Administrator` chiamandolo «il default del package»:
+quel default non esisteva, la Resource del log elencava dei ruoli scritti a mano. Il dev:
+*«l'admin e l'editor in qualsiasi shard devono vedere i log di tracciabilità»* e *«in più il
+permesso vive nel package come i ruoli»*.
+
+### 2026-12-21 — la verifica del requisito decimo punta al test che la dimostra
+
+- **Requisito:** [R10](overview.md#r10)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > I ruoli globali di `spatie/laravel-permission` restano come sono. La funzione `teams` non
+  > viene accesa e le sue tabelle non vengono modificate.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — la verifica del requisito undicesimo punta al test che la dimostra
+
+- **Requisito:** [R11](overview.md#r11)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > L'accesso al Catasto Sentieri è governato da un **permesso**, non dal ruolo:
+  > `TrailRegistryPolicy::allows()` smette di chiamare `hasAnyRole(['Administrator',
+  > 'Editor'])`. Il permesso è assegnato ad `Administrator` ed `Editor` nello stesso rilascio,
+  > così chi vede il Catasto oggi continua a vederlo. Chi non deve vederlo riceve un ruolo che
+  > non porta il permesso: spatie somma i permessi e non conosce il diniego individuale, quindi
+  > un permesso dato al ruolo non si toglie al singolo utente.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — la verifica del requisito dodicesimo punta al test che la dimostra
+
+- **Requisito:** [R12](overview.md#r12)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Una traccia, un POI o un layer creati da un **editor** dell'app compaiono nei contenuti
+  > dell'app esattamente come quelli creati dall'owner: `config.json`, API pubbliche
+  > `taxonomy/{name}/{term}`, geojson, classificazioni. Oggi non sarebbe così: il campo «User»
+  > di Nova ha come default `auth()->id()` (`src/Nova/AbstractGeometryResource.php:66-68`) e
+  > `EcTrack`/`EcPoi` non hanno un observer di autore, mentre i contenuti dell'app si compongono
+  > con `where('user_id', $app->user_id)` (`src/Models/App.php:329`, `347`, `544-569`,
+  > `AppConfigService.php:421`, `AppController.php:489` e `523`,
+  > `AppElbrusTaxonomyController.php:105`, `AppClassificationService.php:120`). Un contenuto
+  > creato da un editor sparirebbe dall'app senza alcun errore, restando visibile in Nova. Come
+  > si ottiene — il contenuto nasce con l'`user_id` dell'owner, oppure le query passano ad
+  > `app_id` — si decide nel piano.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — la verifica del requisito tredicesimo punta al test che la dimostra
+
+- **Requisito:** [R13](overview.md#r13)
+- **Effetto:** modificato
+- **Decide:** dev
+- **Testo nuovo:**
+  > Le Resource `User` e `App` di Nova smettono di essere raggiungibili da chi non deve. Oggi
+  > non hanno una policy che le protegga: `AppPolicy` autorizza `viewAny`, `view`, `update` e
+  > `delete` a chiunque (`src/Policies/AppPolicy.php:26-45`), `src/Policies/UserPolicy.php`
+  > esiste ma non è registrata da nessuna parte, e il menu si limita a nascondere le voci, il
+  > che toglie il link ma non chiude l'indirizzo. Con un solo account condiviso non contava; con
+  > utenti nominali significa che ognuno di loro può cambiare email e password di chiunque — i
+  > ruoli sono protetti dalla whitelist `super_admin_emails`, le credenziali no — e modificare o
+  > cancellare l'app. Il package fornisce la policy standard, gli shard la estendono in
+  > override, come già si fa per le Resource. Le regole si scrivono con i **permessi**, e i
+  > permessi nascono assegnati ai ruoli nella stessa migration, sul modello di
+  > `zz_2026_07_06_000001_add_access_nova_permission.php.stub`: senza l'assegnazione la policy
+  > risponde `false` a tutti e le due schede spariscono ovunque, `Administrator` compresi. La
+  > `UserPolicy` esistente non è montabile così com'è — si appoggia a cinque permessi
+  > (`view_user`, `view_self_user`, `create_user`, `edit_user`, `delete_user`) che su forestas
+  > non esistono, e il suo `emulate()` controlla `hasRole('Admin')`, ruolo che non esiste. La
+  > regola standard: fra gli utenti ciascuno vede e modifica solo sé stesso, salvo chi ha il
+  > permesso; per le app, `update` all'owner e a chi ha il permesso, `delete` a chi ha il
+  > permesso, mentre `viewAny` e `view` restano aperti perché il campo «App» delle tracce li
+  > usa. L'owner va salvato: su osm2cai2 ci sono tre app con tre owner diversi, e sono `Editor`,
+  > non `Administrator`. I permessi nascono assegnati all'`Administrator`; uno shard che oggi fa
+  > gestire utenti o app ad altri ruoli li aggiunge in override.
+
+Il requisito non cambia: alla chiusura la riga `Verifica` passa dalla descrizione a mano al
+test, o al simbolo del codice, che lo dimostra.
+
+### 2026-12-21 — i permessi diventano uno per modello
+
+- **Requisito:** [R14](overview.md#r14)
+- **Effetto:** aggiunto
+- **Decide:** dev
+- **Testo nuovo:**
+  > I permessi sono **uno per modello**: `manage-ec-tracks`, `manage-ec-pois`, `manage-layers`,
+  > `manage-feature-collections` e `view-taxonomies`. Un permesso si spezza quando esiste un
+  > ruolo che ne vuole solo metà, ed è il caso dell'`EcEditor`. Il permesso dice **cosa**, l'app
+  > dice **dove**: `User::canEditApp()` riceve il permesso come argomento, e le policy gli
+  > passano quello del proprio modello.
+
+Nasce dalla richiesta sulla visibilità dei layer e dalla regola che il dev ne ha ricavato: *«se
+il ruolo è un contenitore di permessi i permessi devono essere capillari se no non concludiamo
+nulla»*. Un consulente esterno ha confermato la linea sulla documentazione di spatie, e il
+criterio per fermarsi: si spezza un permesso quando esiste un ruolo che ne vuole solo metà.
+
+### 2026-12-21 — layer, feature collection e tassonomie hanno una policy
+
+- **Requisito:** [R15](overview.md#r15)
+- **Effetto:** aggiunto
+- **Decide:** dev
+- **Testo nuovo:**
+  > Layer, feature collection e tassonomie hanno una policy registrata. Esistevano nel package
+  > ma non le registrava nessuno, quindi Nova le apriva a chiunque entrasse: un utente assegnato
+  > a un'app poteva crearne e cancellarne i layer. Ora le governa chi possiede l'app
+  > (`manage-layers`, `manage-feature-collections`, in AND con l'app propria) e, per le
+  > tassonomie, che valgono per tutto lo shard e non hanno un'app, `view-taxonomies` in lettura,
+  > con la scrittura ferma all'`Administrator`.
+
+Scoperto applicando la richiesta: per quei modelli nessuna policy era registrata, benché nel
+package esistessero, quindi Nova li apriva a chiunque entrasse. È anche un bug chiuso, non solo
+un requisito nuovo.
 
 ## Divergenze dal piano
 

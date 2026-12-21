@@ -32,7 +32,7 @@ class EcPoiPolicy
     public function view(User $user, EcPoi $ecPoi)
     {
         // Admins are handled by before(). Editor/Validator can view POIs of their own app(s).
-        return $user->canEditApp($ecPoi->app_id);
+        return $user->canEditApp($ecPoi->app_id, RolesAndPermissionsService::MANAGE_EC_POIS);
     }
 
     /**
@@ -42,7 +42,7 @@ class EcPoiPolicy
      */
     public function create(User $user)
     {
-        return $user->can(RolesAndPermissionsService::MANAGE_EC_CONTENT);
+        return $user->can(RolesAndPermissionsService::MANAGE_EC_POIS);
     }
 
     /**
@@ -53,7 +53,7 @@ class EcPoiPolicy
     public function update(User $user, EcPoi $ecPoi)
     {
         // Admins are handled by before(). Editor/Validator can update POIs of their own app(s).
-        return $user->canEditApp($ecPoi->app_id);
+        return $user->canEditApp($ecPoi->app_id, RolesAndPermissionsService::MANAGE_EC_POIS);
     }
 
     /**

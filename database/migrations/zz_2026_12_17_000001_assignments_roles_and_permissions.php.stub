@@ -85,10 +85,31 @@ return new class extends Migration
      * - `view-action-log` apre il log delle modifiche di Nova, che fino a ieri non si leggeva
      *   affatto. Lo prendono l'`Administrator` e l'`Editor`, che su ogni shard è chi possiede
      *   l'app e i suoi contenuti; non chi ci lavora senza possederli.
+     * - `manage-ec-tracks` e `manage-ec-pois` sono i contenuti dell'app, e vanno a chi li
+     *   lavorava già più all'`EcEditor`, che nasce per quello. `manage-layers` e
+     *   `manage-feature-collections` sono invece la sua struttura — un layer decide quali
+     *   contenuti l'app mostra — e restano ai due ruoli che l'app la possiedono. Quattro
+     *   permessi e non due perché un ruolo che ne vuole solo metà esiste già: l'`EcEditor`.
+     *   Tutti e quattro valgono comunque solo sulle app proprie: lo dice `User::canEditApp()`.
+     * - `view-taxonomies` apre le classificazioni, che non hanno un'app: valgono per
+     *   l'intero shard, quindi non le tocca chi lavora sui contenuti di una sola app.
      * - i quattro `*_user` servono alla `UserPolicy` per operare sulla scheda di un altro utente.
      */
     private function seedRolesAndPermissions(): void
     {
+        // I due nomi larghi di una stesura precedente di questo stesso ticket: non sono mai
+        // arrivati in develop, quindi fuori da qui non esistono. Si tolgono perché su un DB di
+        // sviluppo restano, e un permesso che non governa più niente è peggio di uno mancante.
+        $staleIds = DB::table('permissions')
+            ->whereIn('name', ['manage-ec-content', 'manage-app-structure'])
+            ->pluck('id');
+
+        if ($staleIds->isNotEmpty()) {
+            DB::table('role_has_permissions')->whereIn('permission_id', $staleIds)->delete();
+            DB::table('model_has_permissions')->whereIn('permission_id', $staleIds)->delete();
+            DB::table('permissions')->whereIn('id', $staleIds)->delete();
+        }
+
         DB::table('roles')->insertOrIgnore([
             'name' => 'EcEditor',
             'guard_name' => 'web',
@@ -99,12 +120,16 @@ return new class extends Migration
         $permissions = [
             'manage-assignments' => ['Administrator'],
             'view-action-log' => ['Administrator', 'Editor'],
+            'manage-layers' => ['Administrator', 'Editor'],
+            'manage-feature-collections' => ['Administrator', 'Editor'],
+            'view-taxonomies' => ['Administrator', 'Editor'],
             'view_user' => ['Administrator'],
             'create_user' => ['Administrator'],
             'edit_user' => ['Administrator'],
             'delete_user' => ['Administrator'],
             'access-trail-registry' => ['Administrator', 'Editor'],
-            'manage-ec-content' => ['Administrator', 'Editor', 'Validator', 'EcEditor'],
+            'manage-ec-tracks' => ['Administrator', 'Editor', 'Validator', 'EcEditor'],
+            'manage-ec-pois' => ['Administrator', 'Editor', 'Validator', 'EcEditor'],
             'access-nova' => ['EcEditor'],
         ];
 
