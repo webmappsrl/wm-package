@@ -5,8 +5,10 @@ namespace Wm\WmPackage\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use ChristianKuri\LaravelFavorite\Traits\Favoriteability;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -21,6 +23,8 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\Permission\Traits\HasRoles;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 use Wm\WmPackage\Nova\Filters\AppFilter;
+use Wm\WmPackage\Services\RolesAndPermissionsService;
+use Wm\WmPackage\Support\AssignableRegistry;
 use Wm\WmPackage\Traits\HasPackageFactory;
 
 /**
@@ -292,6 +296,85 @@ class User extends Authenticatable implements HasMedia, JWTSubject
     public function ownsApp(?int $appId): bool
     {
         return $this->ownedAppIds()->contains($appId);
+    }
+
+    /**
+     * Le app a cui l'utente è assegnato (oc:9158).
+     *
+     * Non comprende quelle di cui è owner: quelle stanno in `apps()`, e le due convivono — le
+     * policy mettono in OR `ownsApp()` e l'assegnazione. Un ambito di un altro tipo ha la sua
+     * relazione sul proprio modello: Eloquent non sa esprimere «tutti gli ambiti di ogni tipo»
+     * in una relazione sola, e per la domanda che il codice fa davvero — «sono assegnato a
+     * questo record?» — c'è `isAssignedTo()`.
+     */
+    public function assignedApps(): MorphToMany
+    {
+        return $this->morphedByMany(App::class, 'assignable', 'assignables')
+            ->using(Assignment::class)
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    /**
+     * Risponde «questo utente è assegnato a questo record?», per qualunque modello registrato
+     * come ambito — anche uno che il package non conosce.
+     *
+     * È il punto unico richiesto da R2: le policy chiamano questo, mai una query sulla tabella,
+     * così il confronto sul tipo resta in un posto solo e non diventa un letterale sparso.
+     */
+    public function isAssignedTo(Model $model): bool
+    {
+        if ($model->getKey() === null) {
+            return false;
+        }
+
+        return Assignment::query()
+            ->where('user_id', $this->getKey())
+            ->where('assignable_type', AssignableRegistry::typeOf($model))
+            ->where('assignable_id', $model->getKey())
+            ->exists();
+    }
+
+    /**
+     * Gli id delle app a cui l'utente è assegnato, per i filtri delle liste.
+     *
+     * Separato da `isAssignedTo()` perché `indexQuery()` ha bisogno degli id, non di una
+     * risposta per record.
+     */
+    public function assignedAppIds(): Collection
+    {
+        return $this->assignedApps()->pluck('apps.id');
+    }
+
+    /**
+     * Se l'utente può lavorare sui contenuti EC dell'app: ha il permesso, e di quell'app è owner
+     * oppure vi è assegnato.
+     *
+     * È il punto unico che le policy chiamano al posto di `ownsApp()` per `view` e `update`.
+     *
+     * Le due condizioni rispondono a domande diverse, e servono entrambe: il permesso dice
+     * **cosa** quell'utente può toccare — i contenuti EC — e l'app dice **dove**. Prima il
+     * permesso non c'era e l'ambito faceva anche il lavoro dell'altro, così un ruolo non diceva
+     * niente di quello che la persona sa fare (oc:9158).
+     *
+     * `delete` resta su `ownsApp()`: cancellare non è editare, e in produzione i dati sono
+     * permanenti.
+     */
+    public function canEditApp(?int $appId): bool
+    {
+        return $this->can(RolesAndPermissionsService::MANAGE_EC_CONTENT)
+            && $this->editableAppIds()->contains($appId);
+    }
+
+    /**
+     * Le app su cui l'utente può lavorare: quelle di cui è owner più quelle a cui è assegnato.
+     *
+     * È la forma additiva di R3 e R5 in un posto solo: a tabella `assignables` vuota, restituisce
+     * esattamente `ownedAppIds()`, cioè il comportamento di oggi.
+     */
+    public function editableAppIds(): Collection
+    {
+        return $this->ownedAppIds()->merge($this->assignedAppIds())->unique()->values();
     }
 
     /**

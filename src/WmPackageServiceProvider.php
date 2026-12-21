@@ -9,6 +9,7 @@ use Illuminate\Routing\ResponseFactory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Laravel\Nova\Menu\MenuGroup;
@@ -205,6 +206,14 @@ class WmPackageServiceProvider extends PackageServiceProvider
         //     return $t;
         // });
         Gate::policy(AppModel::class, AppPolicy::class);
+
+        // Senza una policy registrata Nova autorizza chiunque: la scheda utente era aperta a
+        // tutti quelli che entravano in Nova (oc:9158). Si registra il modello del package e
+        // quello dello shard, se ne ha uno proprio, come già si fa per il Catasto qui sotto.
+        Gate::policy(Models\User::class, Policies\UserPolicy::class);
+        if (class_exists(\App\Models\User::class) && \App\Models\User::class !== Models\User::class) {
+            Gate::policy(\App\Models\User::class, Policies\UserPolicy::class);
+        }
 
         // Catasto Sentieri (oc:8700): le policy si registrano sempre, anche a
         // dominio spento. Il flag si legge a runtime, e a dominio spento le
@@ -646,6 +655,35 @@ class WmPackageServiceProvider extends PackageServiceProvider
             // (oc:9080).
             'App\Models\TaxonomyActivity' => Models\TaxonomyActivity::class,
         ]);
+
+        // I modelli che possono fare da ambito di un'assegnazione (oc:9158). Il package dichiara
+        // l'App; uno shard aggiunge i propri dal suo service provider — forestas l'Ente. Il tipo
+        // si ricava da getMorphClass(), quindi coincide con l'alias della morphMap qui sopra.
+        Support\AssignableRegistry::register(AppModel::class, [Models\Assignment::ROLE_EDITOR]);
+
+        // Cancellato un ambito, le sue assegnazioni se ne vanno con lui. `assignables` non ha
+        // una foreign key sul lato ambito — non potrebbe averla, i modelli-ambito non stanno
+        // tutti nel package — quindi la pulizia è qui.
+        //
+        // Un listener del provider e non un hook nel boot del modello: gli hook registrati al
+        // boot si perdono quando l'applicazione ricrea il dispatcher degli eventi, e la pulizia
+        // non avveniva affatto sotto test. Qui il listener si registra a ogni avvio.
+        Event::listen('eloquent.deleted: *', function (string $event, array $models) {
+            foreach ($models as $model) {
+                if (! $model instanceof \Illuminate\Database\Eloquent\Model) {
+                    continue;
+                }
+
+                if (! Support\AssignableRegistry::isRegistered($model->getMorphClass())) {
+                    continue;
+                }
+
+                Models\Assignment::query()
+                    ->where('assignable_type', $model->getMorphClass())
+                    ->where('assignable_id', $model->getKey())
+                    ->delete();
+            }
+        });
 
         // #######
         // ####### CONFIGURATIONS OVERRIDE

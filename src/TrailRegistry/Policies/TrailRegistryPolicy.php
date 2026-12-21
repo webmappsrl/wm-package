@@ -6,8 +6,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Chi vede e usa il Catasto in Nova (oc:8700): solo Administrator ed Editor,
- * in ogni shard che accende il dominio.
+ * Chi vede e usa il Catasto in Nova: chi ha il permesso `access-trail-registry` (oc:9158),
+ * in ogni shard che accende il dominio. Prima erano i ruoli Administrator ed Editor (oc:8700):
+ * il permesso nasce assegnato a quei due, quindi il comportamento non cambia, ma ora uno shard
+ * può darlo o toglierlo a un ruolo senza toccare il package.
  *
  * Serve una policy, non bastano gli authorizedTo*() delle Resource: senza
  * policy `authorizable()` e' falso e Nova non controlla detail, modifica e
@@ -28,19 +30,25 @@ use Illuminate\Database\Eloquent\Model;
  */
 class TrailRegistryPolicy
 {
+    public const PERMISSION = 'access-trail-registry';
+
+    /**
+     * I ruoli a cui il permesso nasce assegnato. Serve alla migrazione e al seed, non al
+     * controllo: a regime chi entra nel Catasto lo dice il permesso, non questa lista.
+     */
     public const ROLES = ['Administrator', 'Editor'];
 
     /**
-     * L'unico punto in cui stanno i ruoli: Policy, Action e Resource degli
+     * L'unico punto in cui sta il controllo: Policy, Action e Resource degli
      * shard (forestas: le righe del registro) chiamano questo metodo.
      */
     public static function allows(?Authenticatable $user): bool
     {
         return $user !== null
-            // PHPStan crede che Authenticatable abbia hasAnyRole (trait Spatie visto
-            // dall'analisi); a runtime l'utente puo' non averlo, quindi il controllo resta.
-            && method_exists($user, 'hasAnyRole') // @phpstan-ignore function.alreadyNarrowedType
-            && $user->hasAnyRole(self::ROLES);
+            // PHPStan crede che Authenticatable abbia can() (trait Spatie visto dall'analisi);
+            // a runtime l'utente puo' non averlo, quindi il controllo resta.
+            && method_exists($user, 'can') // @phpstan-ignore function.alreadyNarrowedType
+            && $user->can(self::PERMISSION);
     }
 
     public function viewAny(Authenticatable $user): bool

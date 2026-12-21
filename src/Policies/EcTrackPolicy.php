@@ -7,6 +7,7 @@ use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 use Wm\WmPackage\Models\EcTrack;
 use Wm\WmPackage\Policies\Concerns\AuthorizesViaBypassRoles;
+use Wm\WmPackage\Services\RolesAndPermissionsService;
 
 class EcTrackPolicy
 {
@@ -31,7 +32,7 @@ class EcTrackPolicy
     public function view(User $user, EcTrack $ecTrack)
     {
         // Admins are handled by before(). Editor/Validator can view Tracks of their own app(s).
-        return $user->ownsApp($ecTrack->app_id);
+        return $user->canEditApp($ecTrack->app_id);
     }
 
     /**
@@ -41,7 +42,7 @@ class EcTrackPolicy
      */
     public function create(User $user)
     {
-        return ! $user->hasRole('Guest');
+        return $user->can(RolesAndPermissionsService::MANAGE_EC_CONTENT);
     }
 
     /**
@@ -52,7 +53,7 @@ class EcTrackPolicy
     public function update(User $user, EcTrack $ecTrack)
     {
         // Admins are handled by before(). Editor/Validator can update Tracks of their own app(s).
-        return $user->ownsApp($ecTrack->app_id);
+        return $user->canEditApp($ecTrack->app_id);
     }
 
     /**

@@ -7,6 +7,7 @@ use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Policies\Concerns\AuthorizesViaBypassRoles;
+use Wm\WmPackage\Services\RolesAndPermissionsService;
 
 class EcPoiPolicy
 {
@@ -31,7 +32,7 @@ class EcPoiPolicy
     public function view(User $user, EcPoi $ecPoi)
     {
         // Admins are handled by before(). Editor/Validator can view POIs of their own app(s).
-        return $user->ownsApp($ecPoi->app_id);
+        return $user->canEditApp($ecPoi->app_id);
     }
 
     /**
@@ -41,7 +42,7 @@ class EcPoiPolicy
      */
     public function create(User $user)
     {
-        return ! $user->hasRole('Guest');
+        return $user->can(RolesAndPermissionsService::MANAGE_EC_CONTENT);
     }
 
     /**
@@ -52,7 +53,7 @@ class EcPoiPolicy
     public function update(User $user, EcPoi $ecPoi)
     {
         // Admins are handled by before(). Editor/Validator can update POIs of their own app(s).
-        return $user->ownsApp($ecPoi->app_id);
+        return $user->canEditApp($ecPoi->app_id);
     }
 
     /**

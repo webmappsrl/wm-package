@@ -9,6 +9,14 @@ use Spatie\Permission\Models\Role;
 
 class RolesAndPermissionsService
 {
+    /**
+     * Il permesso di lavorare sui contenuti EC — tracce, POI, layer (oc:9158).
+     *
+     * Dice **cosa** un utente può toccare; **dove** lo dice l'app, di cui deve essere owner o a
+     * cui deve essere assegnato. Le due condizioni stanno insieme in `User::canEditApp()`.
+     */
+    public const MANAGE_EC_CONTENT = 'manage-ec-content';
+
     public static function allows(?Request $request): bool
     {
         $user = $request !== null ? $request->user() : null;
@@ -56,12 +64,30 @@ class RolesAndPermissionsService
         Role::firstOrCreate(['name' => 'Validator']);
         Role::firstOrCreate(['name' => 'Guest']); // can login but no permissions
         Role::firstOrCreate(['name' => 'Contributor']); // end-user role for imported UGC authors, no Nova access
+        // Chi lavora sui contenuti EC degli ambiti a cui è assegnato, e su nient'altro: nasce
+        // senza permessi, e tutto quello che può fare glielo dà l'assegnazione (oc:9158).
+        Role::firstOrCreate(['name' => 'EcEditor']);
+
+        // Il permesso sui contenuti EC, e i ruoli che lo hanno: l'`EcEditor`, che nasce per
+        // quello, e i tre che già lavoravano sugli EC prima che il permesso esistesse. Senza
+        // questi ultimi, al deploy perderebbero l'accesso ai contenuti su ogni shard (oc:9158).
+        Permission::firstOrCreate(['name' => self::MANAGE_EC_CONTENT]);
+
+        foreach (['Administrator', 'Editor', 'Validator', 'EcEditor'] as $roleName) {
+            Role::where('name', $roleName)->first()?->givePermissionTo(self::MANAGE_EC_CONTENT);
+        }
 
         Permission::firstOrCreate(['name' => 'validate source surveys']);
         Permission::firstOrCreate(['name' => 'validate pois']);
         Permission::firstOrCreate(['name' => 'validate tracks']);
         Permission::firstOrCreate(['name' => 'manage roles and permissions']);
         Permission::firstOrCreate(['name' => 'access-nova']);
+        Permission::firstOrCreate(['name' => 'manage-assignments']);
+        // Operare sulla scheda di un altro utente (oc:9158): senza, la UserPolicy lascia a
+        // ciascuno la sola scheda propria.
+        foreach (['view_user', 'create_user', 'edit_user', 'delete_user'] as $userPermission) {
+            Permission::firstOrCreate(['name' => $userPermission]);
+        }
 
         $adminRole = Role::where('name', 'Administrator')->first();
         $adminRole->givePermissionTo('validate source surveys');
@@ -69,8 +95,16 @@ class RolesAndPermissionsService
         $adminRole->givePermissionTo('validate tracks');
         $adminRole->givePermissionTo('manage roles and permissions');
         $adminRole->givePermissionTo('access-nova');
+        // Assegnare un utente a un'app o a un altro ambito (oc:9158).
+        $adminRole->givePermissionTo('manage-assignments');
+        $adminRole->givePermissionTo(['view_user', 'create_user', 'edit_user', 'delete_user']);
+
+        // Il Catasto Sentieri: assegnato ai due ruoli che lo aprivano prima (oc:9158).
+        Permission::firstOrCreate(['name' => 'access-trail-registry']);
+        $adminRole->givePermissionTo('access-trail-registry');
 
         Role::where('name', 'Editor')->first()->givePermissionTo('access-nova');
+        Role::where('name', 'Editor')->first()->givePermissionTo('access-trail-registry');
         Role::where('name', 'Validator')->first()->givePermissionTo('access-nova');
     }
 }

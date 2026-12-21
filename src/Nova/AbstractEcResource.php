@@ -18,6 +18,7 @@ use Laravel\Nova\Tabs\Tab;
 use Laravel\Nova\Tabs\Tabs;
 use Outl1ne\MultiselectField\Multiselect;
 use Wm\WmPackage\Nova\Concerns\BuildsTaxonomyFields;
+use Wm\WmPackage\Nova\Concerns\ScopedToEditableApps;
 use Wm\WmPackage\Nova\Fields\ImageCredits;
 use Wm\WmPackage\Nova\Filters\FeaturesByLayerFilter;
 use Wm\WmPackage\Services\StorageService;
@@ -25,26 +26,8 @@ use Wm\WmPackage\Services\StorageService;
 abstract class AbstractEcResource extends AbstractGeometryResource
 {
     use BuildsTaxonomyFields;
+    use ScopedToEditableApps;
 
-    /**
-     * Build an "index" query for the given resource.
-     *
-     * @param  Builder  $query
-     * @return Builder
-     */
-    public static function indexQuery(NovaRequest $request, $query)
-    {
-        $user = Auth::user();
-
-        if ($user && ! $user->hasRole('Administrator')) {
-            $table = $query->getModel()->getTable();
-            if (Schema::hasColumn($table, 'app_id')) {
-                return $query->whereIn('app_id', $user->ownedAppIds());
-            }
-        }
-
-        return $query;
-    }
 
     public function fields(NovaRequest $request): array
     {

@@ -24,6 +24,7 @@ use Wm\WmPackage\Nova\Actions\ExecuteEcTrackDataChainAction;
 use Wm\WmPackage\Nova\Cards\ApiLinksCard\LayerApiLinksCard;
 use Wm\WmPackage\Nova\Cards\LayerAnalytics\LayerAnalyticsCard;
 use Wm\WmPackage\Nova\Concerns\BuildsTaxonomyFields;
+use Wm\WmPackage\Nova\Concerns\ScopedToEditableApps;
 use Wm\WmPackage\Nova\Fields\FeatureCollectionMap\src\FeatureCollectionMap;
 use Wm\WmPackage\Nova\Fields\LayerFeatures\LayerFeatures;
 use Wm\WmPackage\Nova\Fields\PropertiesPanel;
@@ -39,35 +40,13 @@ class Layer extends AbstractGeometryResource
         legacyTaxonomies as protected packageLegacyTaxonomies;
     }
     use HasConfigDetailPanel;
+    use ScopedToEditableApps;
     use MultiPolygonResourceTrait {
         fields as protected fieldsTrait;
     }
 
     public static $with = ['ecTracks', 'ecPois', 'appOwner', 'associatedApps'];
 
-    /**
-     * Build an "index" query for the given resource.
-     *
-     * Scopes by app_id for any non-Administrator, same criterion as
-     * AbstractEcResource::indexQuery() (Editor and Validator both scoped —
-     * unlike UGC, which bypasses Validator entirely).
-     *
-     * @param  Builder  $query
-     * @return Builder
-     */
-    public static function indexQuery(NovaRequest $request, $query)
-    {
-        $user = Auth::user();
-
-        if ($user && ! $user->hasRole('Administrator')) {
-            $table = $query->getModel()->getTable();
-            if (Schema::hasColumn($table, 'app_id')) {
-                return $query->whereIn('app_id', $user->ownedAppIds());
-            }
-        }
-
-        return $query;
-    }
 
     public static $model = LayerModel::class;
 

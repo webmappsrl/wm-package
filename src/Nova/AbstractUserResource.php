@@ -7,7 +7,9 @@ use Illuminate\Validation\Rules;
 use Laravel\Nova\Fields\FormData;
 use Laravel\Nova\Fields\HasMany;
 use Laravel\Nova\Fields\ID;
+use Laravel\Nova\Fields\MorphToMany;
 use Laravel\Nova\Fields\Password;
+use Laravel\Nova\Fields\Select;
 use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Filters\Filter;
 use Laravel\Nova\Http\Requests\NovaRequest;
@@ -16,6 +18,7 @@ use Spatie\Permission\Models\Permission;
 use Vyuldashev\NovaPermission\PermissionBooleanGroup;
 use Vyuldashev\NovaPermission\RoleBooleanGroup;
 use Wm\WmPackage\Models\App as AppModel;
+use Wm\WmPackage\Models\Assignment;
 use Wm\WmPackage\Nova\Fields\UserAvatar;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
@@ -143,6 +146,17 @@ abstract class AbstractUserResource extends Resource
                         return $permissions->toArray();
                     });
                 }),
+            // Le app su cui questo utente può lavorare senza esserne owner (oc:9158).
+            // Lo stesso legame si gestisce dalla scheda dell'app: i due lati sono la stessa
+            // tabella, e ciascuno ha i suoi metodi in UserPolicy e AppPolicy.
+            MorphToMany::make(__('Assigned apps'), 'assignedApps', static::appResource())
+                ->fields(fn () => [
+                    Select::make(__('Role'), 'role')
+                        ->options([Assignment::ROLE_EDITOR => __('Editor')])
+                        ->default(Assignment::ROLE_EDITOR)
+                        ->rules('required'),
+                ]),
+
             HasMany::make(__('UGC POIs'), 'ugc_pois', static::ugcPoiResource())
                 ->onlyOnDetail()
                 ->canSee(fn (NovaRequest $request) => optional($request->user())->hasRole('Administrator')),
@@ -165,6 +179,17 @@ abstract class AbstractUserResource extends Resource
     protected static function ugcPoiResource(): string
     {
         return class_exists(\App\Nova\UgcPoi::class) ? \App\Nova\UgcPoi::class : UgcPoi::class;
+    }
+
+    /**
+     * La Resource con cui si aprono le app assegnate all'utente. Vedi `ugcPoiResource()`:
+     * stessa ragione, il package non può nominare una classe che in uno shard può non esistere.
+     *
+     * @return class-string
+     */
+    protected static function appResource(): string
+    {
+        return class_exists(\App\Nova\App::class) ? \App\Nova\App::class : App::class;
     }
 
     /**

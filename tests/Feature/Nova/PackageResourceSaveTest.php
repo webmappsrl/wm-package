@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Http\Requests\NovaRequest;
 use Laravel\Nova\Tabs\TabsGroup;
@@ -53,6 +54,18 @@ beforeEach(function () {
     ]);
     Storage::fake('wmfe');
     Storage::fake('s3');
+
+    // Salvare una EC Poi accoda due job che con `QUEUE_CONNECTION=sync` girano dentro la
+    // richiesta e parlano con servizi esterni: le zone amministrative che intersecano la
+    // geometria (osmfeatures) e la quota del punto (DEM). Fino al 23/11/2026 quelle chiamate
+    // partivano davvero su internet a ogni esecuzione; da quando `Tests\TestCase` chiama
+    // `Http::preventStrayRequests()` (oc:9001) il test moriva lì, e nessuno se n'è accorto
+    // perché questo file non gira in nessuna CI. Qui si fingono entrambe: il test prova che
+    // il tipo percorso si salva, e né le zone né la quota lo riguardano (oc:9158).
+    Http::fake([
+        '*osmfeatures*' => Http::response([]),
+        '*dem*' => Http::response(['ele' => 0]),
+    ]);
 
     RolesAndPermissionsService::seedDatabase();
     $this->user = User::factory()->create();

@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Models;
 
+use Laravel\Nova\Actions\Actionable;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -20,6 +21,11 @@ use Wm\WmPackage\Traits\TaxonomyWhereAbleModel;
 
 class EcPoi extends Point implements LayerRelatedModel, PrintableModel
 {
+    // Il log delle modifiche fatte da Nova, che Nova scrive già in action_events: il trait
+    // porta la relazione, e con quella la Resource mostra il riquadro nella detail view
+    // (oc:9158). Chi lo vede lo decide la Resource del log, non questo trait.
+    use Actionable;
+
     use EcFeatureTrait, HasTranslations, Printable, TaxonomyAbleModel, TaxonomyWhereAbleModel;
 
     protected $fillable = [

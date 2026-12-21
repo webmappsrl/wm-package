@@ -30,7 +30,7 @@ class LayerPolicy
      */
     public function view(User $user, Layer $layer)
     {
-        return $user->ownsApp($layer->app_id);
+        return $user->canEditApp($layer->app_id);
     }
 
     /**
@@ -54,7 +54,7 @@ class LayerPolicy
      */
     public function update(User $user, Layer $layer)
     {
-        return $user->ownsApp($layer->app_id);
+        return $user->canEditApp($layer->app_id);
     }
 
     /**
