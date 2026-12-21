@@ -58,3 +58,11 @@ Si applica quando tocchi modelli, trait, observer o enum del package.
   `static::saving()` nel modello, come `EcTrack::refreshNotAccessibleUpdatedAt()`. Un test che salva
   fuori da una transazione non se ne accorge: usa `DB::transaction(fn () => $track->save())`
   (oc:8680).
+- **Un ruolo e un permesso diretto si scrivono dai metodi di `User`, mai dalla relazione.**
+  `roles()->sync()`, `->attach()`, `permissions()->attach()` scrivono in `model_has_roles` e
+  `model_has_permissions` senza passare dal punto in cui si decide l'app, e la colonna `app_id`
+  è obbligatoria: il risultato è un errore SQL, non un dato sbagliato in silenzio. Usa
+  `assignRole`, `removeRole`, `syncRoles`, `givePermissionTo`, `revokePermissionTo`, che
+  l'app la mettono (oc:9209). Lo stesso vale per chi legge: `hasRole()` e `can()` fuori da
+  una richiesta HTTP rispondono «su almeno un'app», mentre per un record preciso serve
+  `canEditApp($appId, $permission)`.

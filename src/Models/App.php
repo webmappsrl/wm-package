@@ -21,7 +21,6 @@ use Wm\WmPackage\Jobs\App\ReindexAppContentsJob;
 use Wm\WmPackage\Observers\AppObserver;
 use Wm\WmPackage\Services\DetailTaxonomiesService;
 use Wm\WmPackage\Services\StorageService;
-use Wm\WmPackage\Traits\AssignableModel;
 use Wm\WmPackage\Traits\HasPackageFactory;
 use Wm\WmPackage\Traits\TaxonomyAbleModel;
 
@@ -34,9 +33,27 @@ use Wm\WmPackage\Traits\TaxonomyAbleModel;
  */
 class App extends Model implements HasMedia
 {
-    use AssignableModel, HasPackageFactory, HasTranslations, InteractsWithMedia, TaxonomyAbleModel;
+    use HasPackageFactory, HasTranslations, InteractsWithMedia, TaxonomyAbleModel;
 
     protected $guarded = [];
+
+    /**
+     * L'app di un ruolo che non e' ristretto a nessuna app (oc:9209).
+     *
+     * Un ruolo si assegna per un'app, e `model_has_roles.app_id` lo registra. Ma ruoli come
+     * `Administrator` o `Sus` non restringono niente: registrarli su un'app scelta a caso
+     * direbbe il falso, e lascerebbe l'assegnazione appesa all'esistenza di quell'app. Questo
+     * valore dice invece «vale per qualsiasi app», ed e' anche l'unico modo di dare un ruolo
+     * su uno shard che di app non ne ha ancora nessuna, dove il primo amministratore nasce
+     * prima della prima app.
+     *
+     * Non e' «nessun contesto»: `getPermissionsTeamId()` nullo significa un'altra cosa — «non
+     * mi interessa l'app» — e i due si confrontano con `=== null`, mai come valore falso,
+     * perche' `0` e' falso e li renderebbe indistinguibili.
+     *
+     * Zero non puo' essere l'id di un'app: le sequenze partono da 1.
+     */
+    public const ANY = 0;
 
     /** Lato minimo, in pixel, del PNG del QR dell'App scaricabile da Nova (oc:8803). */
     public const APP_OPEN_QR_PNG_MIN_SIZE = 1024;

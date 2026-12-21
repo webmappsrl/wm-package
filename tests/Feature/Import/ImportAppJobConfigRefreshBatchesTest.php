@@ -71,6 +71,9 @@ it('queues a fresh UpdateAppConfigJob when the ec_media batch finishes', functio
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')
         ->once()
         ->with('ec_media', Mockery::any(), Mockery::any())
@@ -114,6 +117,9 @@ it('queues a fresh UpdateAppConfigJob when a taxonomy batch finishes', function 
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getUsedTaxonomyGeohubIdsForApp')
         ->once()
         ->andReturn([888]);
@@ -154,6 +160,9 @@ it('queues a fresh UpdateAppConfigJob and a SyncTaxonomyWhereJob when the ec_tra
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')
         ->once()
         ->with('ec_track', Mockery::any(), Mockery::any())
@@ -189,6 +198,9 @@ it('queues a SyncTaxonomyWhereJob when the ec_poi batch finishes', function () {
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')
         ->once()
         ->with('ec_poi', Mockery::any(), Mockery::any())
@@ -233,6 +245,9 @@ it('does not queue an UpdateAppConfigJob while the layer batch of the same impor
     Cache::put("wm-package:import-layer-batch:{$app->id}", 'pending', now()->addHours(6));
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')
         ->once()
         ->with('ec_media', Mockery::any(), Mockery::any())
@@ -356,6 +371,9 @@ it('leaves the gate unsafe right after processDependencies() dispatches a real l
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')
         ->with('layer', Mockery::any(), Mockery::any())
         ->andReturn([333]);
@@ -391,6 +409,9 @@ it('leaves the gate safe right after processDependencies() when layer has no ids
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')->andReturn([]);
 
     $job = new ImportAppJob($app->id, ['allowed_dependencies' => ['layer']]);
@@ -415,6 +436,9 @@ it('does not double-register a finally() callback for the layer batch itself', f
     $app = App::factory()->createQuietly();
 
     $service = Mockery::mock(GeohubImportService::class);
+    // processDependencies() dà all'owner il ruolo Editor per l'app appena importata (oc:9209):
+    // qui si misura altro, basta che la chiamata non faccia cadere il mock.
+    $service->shouldReceive('assignEditorRole')->zeroOrMoreTimes();
     $service->shouldReceive('getGeohubIdsToImport')
         ->once()
         ->with('layer', Mockery::any(), Mockery::any())

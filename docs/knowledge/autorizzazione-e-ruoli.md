@@ -4,6 +4,48 @@ Chi può fare cosa nel package, e dove il consumer deve completare il quadro.
 
 ## Stato attuale
 
+### Un ruolo vale su un'app, non ovunque (oc:9209)
+
+Dalla versione di oc:9209 un ruolo si assegna **per un'app**. La riga che lega persona e ruolo
+vive sempre in `model_has_roles`, dove la funzione `teams` di `spatie/laravel-permission` aggiunge
+la colonna `app_id`: non c'è una seconda tabella, e nessuna fonte che `can()` non veda. Lo shard
+accende la funzione nel proprio `config/permission.php` (`'teams' => true`,
+`column_names.team_foreign_key` = `app_id`); se config e schema non concordano il package lo dice
+all'avvio con un messaggio che nomina il rimedio, e non blocca i comandi con cui lo si applica.
+
+**Non tutti i ruoli restringono.** Un ruolo restringe se porta almeno un permesso `manage-*` e non
+è fra quelli che `AuthorizesViaBypassRoles` esenta dalle policy: `Administrator` ha tutti i
+permessi sui contenuti, ma le policy gli danno ogni cosa su ogni app senza guardare l'app, quindi
+legarlo a una scriverebbe un limite che nessun codice applica. I ruoli che non restringono si
+registrano su `App::ANY`, la costante `0`, che vale «qualsiasi app». Non è «nessun contesto»:
+quello è `getPermissionsTeamId()` nullo, un'altra cosa.
+
+**Dove l'app non si dice, si deduce — o ci si ferma.** `assignRole('EcEditor')` su uno shard con
+una sola app la trova da sé: è il caso di forestas e camminiditalia, dove chiedere quale sarebbe un
+passo in più verso l'unica risposta possibile. Dove le app sono più di una l'app si passa come
+ultimo argomento (`assignRole('EcEditor', $appId)`); senza, la scrittura si ferma invece di
+sceglierne una. Dove le app sono **zero** il ruolo si registra su `App::ANY`: quello stato
+appartiene all'installazione, non all'autorizzazione, e il seeder di uno shard nuovo crea l'utente
+con il suo ruolo prima dell'app.
+
+**Le letture senza contesto rispondono «su almeno un'app».** Fuori da una richiesta HTTP non c'è
+nessuna app corrente, e `hasRole()` o `can()` guarderebbero un contesto nullo: `User::roles()` e
+`User::permissions()` sono sovrascritti per non filtrare quando il contesto non c'è, così un
+comando artisan vede i ruoli della persona invece di non vederne nessuno. Per sapere se qualcuno
+può toccare **quel** record c'è `canEditApp($appId, $permission)`, e per filtrare una lista
+`editableAppIds($permission)`, che restituisce le app in cui la persona ha **quel permesso**, più
+quelle di cui è owner. Il permesso conta: filtrare sulle app in cui si ha «un ruolo qualsiasi»
+aprirebbe le liste anche a chi quel permesso non ce l'ha.
+
+**Le scritture passano dai metodi del modello**, mai dalla relazione: `roles()->sync()` scriverebbe
+sulla colonna obbligatoria senza passare dal punto in cui l'app si decide. Valgono per i ruoli
+(`assignRole`, `removeRole`, `syncRoles`) e, con la stessa regola, per i permessi dati
+direttamente (`givePermissionTo`, `revokePermissionTo`). Chi toglie, toglie su tutte le app: una
+riga rimasta su un'altra app darebbe un potere che non si vede da nessuna parte.
+
+Prima di oc:9209 l'ambito stava in una tabella `assignables` separata (oc:9158), con una colonna
+`role` che non era un riferimento a niente: la migration la elimina.
+
 ### Le policy che il package registra
 
 `WmPackageServiceProvider` registra `App::class → AppPolicy` e, da oc:8700, le policy del Catasto

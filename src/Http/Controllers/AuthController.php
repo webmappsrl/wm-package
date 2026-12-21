@@ -263,7 +263,10 @@ class AuthController extends Controller
             throw new Exception('Ruolo Contributor non trovato. Per favore, contatta l\'amministratore.');
         }
 
-        // Sync the user's roles, assigning the 'Contributor' role
-        $user->roles()->sync([$role->id]);
+        // Da `syncRoles` e non da `roles()->sync()` (oc:9209): un ruolo si assegna per un'app,
+        // e scrivere sulla relazione salterebbe il punto in cui quell'app viene decisa — su
+        // una colonna obbligatoria, finirebbe in un errore SQL in faccia a chi si registra.
+        // `Contributor` non è ristretto a nessuna app: non ha permessi sui contenuti.
+        $user->syncRoles([$role->name]);
     }
 }

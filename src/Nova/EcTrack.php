@@ -40,8 +40,16 @@ use Wm\WmPackage\TrailRegistry\Nova\Concerns\HasWalkabilityTab;
  *
  * @property \Wm\WmPackage\Models\EcTrack $resource
  */
+use Wm\WmPackage\Services\RolesAndPermissionsService;
+
 class EcTrack extends AbstractEcResource
 {
+    /** Il permesso su cui la lista restringe le app (oc:9209). */
+    public static function editPermission(): string
+    {
+        return RolesAndPermissionsService::MANAGE_EC_TRACKS;
+    }
+
     use DispatchesDemOnDetail;
     use HasConfigDetailPanel;
     use HasWalkabilityTab;

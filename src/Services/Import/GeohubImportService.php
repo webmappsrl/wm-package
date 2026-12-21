@@ -704,8 +704,10 @@ class GeohubImportService
             $shardUser = User::create($transformedData);
         }
 
-        $this->assignEditorRole($shardUser);
-
+        // Il ruolo Editor non si assegna qui (oc:9209): vale per i contenuti di un'app, e
+        // l'app di questo import non esiste ancora — la crea il job subito dopo, con questo
+        // utente come owner. Lo assegna ImportAppJob::processDependencies(), che gira quando
+        // l'app c'è e sa quale.
         return $shardUser;
     }
 
@@ -772,7 +774,11 @@ class GeohubImportService
      *
      * @param  User  $user  The user to assign the role to
      */
-    protected function assignEditorRole(User $user): void
+    /**
+     * @param  int|null  $appId  L'app per cui vale il ruolo. Senza, vale l'unica app dello shard;
+     *                           dove sono più di una la scrittura si ferma invece di sceglierne una.
+     */
+    public function assignEditorRole(User $user, ?int $appId = null): void
     {
         if ($user->roles->isNotEmpty()) {
             return;
@@ -784,7 +790,7 @@ class GeohubImportService
             $role = Role::where('name', 'Editor')->first();
         }
 
-        $user->assignRole($role);
+        $user->assignRole($role->name, ...array_filter([$appId]));
     }
 
     /**

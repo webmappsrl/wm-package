@@ -36,8 +36,16 @@ use Wm\WmPackage\Nova\Traits\MultiPolygonResourceTrait;
 use Wm\WmPackage\Services\LayerMapWebComponentService;
 use Wm\WmPackage\Services\PostHog\AnalyticsService;
 
+use Wm\WmPackage\Services\RolesAndPermissionsService;
+
 class Layer extends AbstractGeometryResource
 {
+    /** Il permesso su cui la lista restringe le app (oc:9209). */
+    public static function editPermission(): string
+    {
+        return RolesAndPermissionsService::MANAGE_LAYERS;
+    }
+
     use BuildsTaxonomyFields {
         legacyTaxonomies as protected packageLegacyTaxonomies;
     }

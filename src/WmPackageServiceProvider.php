@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Route;
 use Laravel\Nova\Menu\MenuGroup;
 use Laravel\Nova\Menu\MenuItem;
@@ -680,34 +681,11 @@ class WmPackageServiceProvider extends PackageServiceProvider
             'App\Models\TaxonomyActivity' => Models\TaxonomyActivity::class,
         ]);
 
-        // I modelli che possono fare da ambito di un'assegnazione (oc:9158). Il package dichiara
-        // l'App; uno shard aggiunge i propri dal suo service provider — forestas l'Ente. Il tipo
-        // si ricava da getMorphClass(), quindi coincide con l'alias della morphMap qui sopra.
-        Support\AssignableRegistry::register(AppModel::class, [Models\Assignment::ROLE_EDITOR]);
+        // Le assegnazioni a un ambito non esistono piu' (oc:9209): un ruolo si assegna per
+        // un'app, e la riga vive in `model_has_roles`, dove la foreign key su `role_id` e la
+        // cancellazione dell'utente bastano a tenerla pulita. Qui non serve piu' niente.
 
-        // Cancellato un ambito, le sue assegnazioni se ne vanno con lui. `assignables` non ha
-        // una foreign key sul lato ambito — non potrebbe averla, i modelli-ambito non stanno
-        // tutti nel package — quindi la pulizia è qui.
-        //
-        // Un listener del provider e non un hook nel boot del modello: gli hook registrati al
-        // boot si perdono quando l'applicazione ricrea il dispatcher degli eventi, e la pulizia
-        // non avveniva affatto sotto test. Qui il listener si registra a ogni avvio.
-        Event::listen('eloquent.deleted: *', function (string $event, array $models) {
-            foreach ($models as $model) {
-                if (! $model instanceof Model) {
-                    continue;
-                }
-
-                if (! Support\AssignableRegistry::isRegistered($model->getMorphClass())) {
-                    continue;
-                }
-
-                Models\Assignment::query()
-                    ->where('assignable_type', $model->getMorphClass())
-                    ->where('assignable_id', $model->getKey())
-                    ->delete();
-            }
-        });
+        $this->assertRolesPerAppConfigured();
 
         // #######
         // ####### CONFIGURATIONS OVERRIDE
@@ -1060,4 +1038,77 @@ class WmPackageServiceProvider extends PackageServiceProvider
             });
         }
     }
+
+    /**
+     * Config e schema devono dire la stessa cosa sui ruoli per app (oc:9209).
+     *
+     * Se `permission.teams` è spento ma la colonna c'è, ogni scrittura finisce su una colonna
+     * obbligatoria lasciata nulla; se è acceso e la colonna manca, ogni lettura è un errore
+     * SQL. In entrambi i casi il sintomo arriva lontano dalla causa, quindi si dice qui cosa
+     * non torna e come si rimedia.
+     *
+     * Non blocca i comandi che servono a rimediare: `migrate` è esattamente ciò che va
+     * lanciato quando la colonna manca, e farlo fallire chiuderebbe l'unica via d'uscita.
+     */
+    protected function assertRolesPerAppConfigured(): void
+    {
+        // Sotto test non si guarda: lo schema del database di prova si rifà a ogni corsa, e al
+        // boot può essere quello della corsa precedente — il controllo parlerebbe di una
+        // colonna che le migration stanno per creare. Chi configura i test è il TestCase.
+        if ($this->app->runningUnitTests()) {
+            return;
+        }
+
+        if ($this->app->runningInConsole() && $this->runningRemedyCommand()) {
+            return;
+        }
+
+        $table = config('permission.table_names.model_has_roles');
+
+        try {
+            // Finché la tabella non c'è non c'è niente da confrontare: è lo stato di un
+            // database non ancora migrato, e sotto test è lo stato normale all'avvio, perché
+            // le migration girano dopo il boot. Parlare qui direbbe «manca la colonna» a chi
+            // sta per crearla.
+            if (! Schema::hasTable($table)) {
+                return;
+            }
+
+            $hasColumn = Schema::hasColumn($table, 'app_id');
+        } catch (\Throwable) {
+            // Database non raggiungibile: non è questo il controllo che deve segnalarlo.
+            return;
+        }
+
+        $teamsOn = (bool) config('permission.teams');
+
+        if ($teamsOn === $hasColumn) {
+            return;
+        }
+
+        throw new \RuntimeException($teamsOn
+            ? 'I ruoli per app sono accesi in config/permission.php ma la colonna `app_id` non '
+              .'esiste in `model_has_roles`: pubblica e lancia le migration del package '
+              .'(`php artisan vendor:publish --tag=wm-package-migrations && php artisan migrate`).'
+            : 'La colonna `app_id` esiste in `model_has_roles` ma `permission.teams` è spento in '
+              .'config/permission.php: accendilo, insieme a `column_names.team_foreign_key` = '
+              .'`app_id`, altrimenti ogni assegnazione di ruolo fallisce.');
+    }
+
+    /**
+     * I comandi con cui si esce da una configurazione incoerente, che il controllo non blocca.
+     */
+    protected function runningRemedyCommand(): bool
+    {
+        $command = $_SERVER['argv'][1] ?? '';
+
+        foreach (['migrate', 'vendor:publish', 'config:', 'cache:', 'package:discover', 'optimize'] as $prefix) {
+            if (str_starts_with($command, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
 }
