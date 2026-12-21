@@ -15,6 +15,25 @@ class RolesAndPermissionsService
      * Dice **cosa** un utente può toccare; **dove** lo dice l'app, di cui deve essere owner o a
      * cui deve essere assegnato. Le due condizioni stanno insieme in `User::canEditApp()`.
      */
+    /**
+     * Il permesso di assegnare una persona a un ambito, e di vedere le assegnazioni (oc:9158).
+     *
+     * Governa i due lati dello stesso legame — il campo nella scheda dell'utente e quello nella
+     * scheda dell'app — sia in scrittura, nelle policy, sia in lettura, con il `canSee` dei campi.
+     */
+    public const MANAGE_ASSIGNMENTS = 'manage-assignments';
+
+    /**
+     * Leggere il log delle modifiche fatte da Nova, cioè `action_events` (oc:9158).
+     *
+     * Lo hanno l'`Administrator` e l'`Editor`, su ogni shard: l'`Editor` è il ruolo di chi
+     * possiede l'app e i suoi contenuti, e «chi ha toccato questa traccia» è una domanda che si
+     * fa lui prima di chiunque altro. Fuori resta chi lavora sui contenuti senza possederli —
+     * `Validator` ed `EcEditor` — perché il log è anche il registro di cosa ha fatto ciascuno, e
+     * fra colleghi non si legge.
+     */
+    public const VIEW_ACTION_LOG = 'view-action-log';
+
     public const MANAGE_EC_CONTENT = 'manage-ec-content';
 
     public static function allows(?Request $request): bool
@@ -82,7 +101,8 @@ class RolesAndPermissionsService
         Permission::firstOrCreate(['name' => 'validate tracks']);
         Permission::firstOrCreate(['name' => 'manage roles and permissions']);
         Permission::firstOrCreate(['name' => 'access-nova']);
-        Permission::firstOrCreate(['name' => 'manage-assignments']);
+        Permission::firstOrCreate(['name' => self::MANAGE_ASSIGNMENTS]);
+        Permission::firstOrCreate(['name' => self::VIEW_ACTION_LOG]);
         // Operare sulla scheda di un altro utente (oc:9158): senza, la UserPolicy lascia a
         // ciascuno la sola scheda propria.
         foreach (['view_user', 'create_user', 'edit_user', 'delete_user'] as $userPermission) {
@@ -96,7 +116,8 @@ class RolesAndPermissionsService
         $adminRole->givePermissionTo('manage roles and permissions');
         $adminRole->givePermissionTo('access-nova');
         // Assegnare un utente a un'app o a un altro ambito (oc:9158).
-        $adminRole->givePermissionTo('manage-assignments');
+        $adminRole->givePermissionTo(self::MANAGE_ASSIGNMENTS);
+        $adminRole->givePermissionTo(self::VIEW_ACTION_LOG);
         $adminRole->givePermissionTo(['view_user', 'create_user', 'edit_user', 'delete_user']);
 
         // Il Catasto Sentieri: assegnato ai due ruoli che lo aprivano prima (oc:9158).
@@ -105,6 +126,13 @@ class RolesAndPermissionsService
 
         Role::where('name', 'Editor')->first()->givePermissionTo('access-nova');
         Role::where('name', 'Editor')->first()->givePermissionTo('access-trail-registry');
+        Role::where('name', 'Editor')->first()->givePermissionTo(self::VIEW_ACTION_LOG);
         Role::where('name', 'Validator')->first()->givePermissionTo('access-nova');
+
+        // L'`EcEditor` lavora in Nova tutto il giorno: senza questo permesso ci entra lo stesso,
+        // perché il gate guarda il ruolo, ma per ogni controllo che legge `access-nova` resta un
+        // estraneo — a cominciare da «Impersonate», che lo richiede per non lasciare chi
+        // impersona bloccato in un 403 (oc:9158).
+        Role::where('name', 'EcEditor')->first()?->givePermissionTo('access-nova');
     }
 }

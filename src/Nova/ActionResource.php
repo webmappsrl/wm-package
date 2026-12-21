@@ -6,15 +6,18 @@ use Illuminate\Http\Request;
 use Laravel\Nova\Actions\ActionResource as NovaActionResource;
 use Laravel\Nova\Fields\KeyValue;
 use Laravel\Nova\Http\Requests\NovaRequest;
+use Wm\WmPackage\Services\RolesAndPermissionsService;
 
 /**
- * Il log delle modifiche fatte da Nova, ristretto agli amministratori (oc:9158).
+ * Il log delle modifiche fatte da Nova, ristretto a chi ha `view-action-log` (oc:9158).
  *
  * Nova scrive in `action_events` da sempre, a ogni creazione e a ogni salvataggio: questa
  * Resource non aggiunge il dato, decide chi può leggerlo. Senza, il log nascerebbe visibile
  * a chiunque entri in Nova su tutti gli shard, perché la Resource di Nova non restringe nulla.
  *
- * Si attiva indicandola in `config/nova.php`, voce `actions.resource`.
+ * Si attiva indicandola in `config/nova.php`, voce `actions.resource`. Chi la legge lo dice il
+ * permesso `view-action-log`, non un elenco di ruoli scritto qui: così ogni shard decide a chi
+ * darlo senza estendere questa classe.
  *
  * Attenzione: il log vede solo ciò che passa da Nova. Una modifica fatta da un comando artisan,
  * da un job o da un import non lascia traccia qui, e l'assenza di una riga non significa che
@@ -22,26 +25,15 @@ use Laravel\Nova\Http\Requests\NovaRequest;
  */
 class ActionResource extends NovaActionResource
 {
-    /**
-     * I ruoli che possono leggere il log. Uno shard che voglia allargarli ridefinisce questo
-     * metodo nella propria sottoclasse.
-     *
-     * @return array<int, string>
-     */
-    protected static function readerRoles(): array
-    {
-        return ['Administrator'];
-    }
-
     public static function authorizedToViewAny(Request $request): bool
     {
         $user = $request->user();
 
-        if (! $user || ! method_exists($user, 'hasAnyRole')) {
+        if (! $user || ! method_exists($user, 'can')) {
             return false;
         }
 
-        return $user->hasAnyRole(static::readerRoles());
+        return $user->can(RolesAndPermissionsService::VIEW_ACTION_LOG);
     }
 
     public function authorizedToView(Request $request): bool

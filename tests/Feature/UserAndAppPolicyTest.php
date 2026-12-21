@@ -102,10 +102,10 @@ class UserAndAppPolicyTest extends TestCase
         $this->assertTrue(TrailRegistryPolicy::allows($validator->fresh()));
     }
 
-    /** R9 — il log lo leggono solo gli amministratori. */
-    public function test_il_log_e_riservato_agli_amministratori(): void
+    /** R9 — il log lo legge chi ha `view-action-log`: chi possiede l'app, non chi ci lavora. */
+    public function test_il_log_e_riservato_a_chi_ha_il_permesso(): void
     {
-        foreach (['Administrator' => true, 'Editor' => false, 'Validator' => false] as $role => $atteso) {
+        foreach (['Administrator' => true, 'Editor' => true, 'Validator' => false, 'EcEditor' => false] as $role => $atteso) {
             $request = Request::create('/nova');
             $user = $this->user($role);
             $request->setUserResolver(fn () => $user);
@@ -116,6 +116,19 @@ class UserAndAppPolicyTest extends TestCase
                 "il ruolo {$role} non si comporta come previsto sul log"
             );
         }
+    }
+
+    /** R9 — e uno shard lo apre a un altro ruolo dando il permesso, senza estendere la Resource. */
+    public function test_il_permesso_apre_il_log_a_un_altro_ruolo(): void
+    {
+        $validator = $this->user('Validator');
+        $validator->givePermissionTo(RolesAndPermissionsService::VIEW_ACTION_LOG);
+
+        $request = Request::create('/nova');
+        $fresh = $validator->fresh();
+        $request->setUserResolver(fn () => $fresh);
+
+        $this->assertTrue(ActionResource::authorizedToViewAny($request));
     }
 
     /** R9 — «Cosa è cambiato» mostra la chiave cambiata e tace sul resto. */

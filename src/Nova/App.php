@@ -105,13 +105,15 @@ class App extends Resource
             // Gli utenti che possono lavorare sui contenuti di questa app senza esserne owner
             // (oc:9158). Chi può aggiungerli e toglierli lo decide AppPolicy, con il permesso
             // manage-assignments.
+            // Visibile a chi assegna, come il campo gemello sulla scheda dell'utente.
             MorphToMany::make(__('Assigned users'), 'assignedUsers', NovaUser::class)
                 ->fields(fn () => [
                     Select::make(__('Role'), 'role')
                         ->options([Assignment::ROLE_EDITOR => __('Editor')])
                         ->default(Assignment::ROLE_EDITOR)
                         ->rules('required'),
-                ]),
+                ])
+                ->canSee(fn (NovaRequest $request) => $request->user()?->can(RolesAndPermissionsService::MANAGE_ASSIGNMENTS) ?? false),
 
             Tab::group('Configuration', [
                 Tab::make('frontend', $this->app_tab()),
