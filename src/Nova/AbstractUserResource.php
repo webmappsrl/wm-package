@@ -15,7 +15,6 @@ use Laravel\Nova\Nova;
 use Vyuldashev\NovaPermission\PermissionBooleanGroup;
 use Vyuldashev\NovaPermission\RoleBooleanGroup;
 use Wm\WmPackage\Models\App as AppModel;
-use Wm\WmPackage\Models\Assignment;
 use Wm\WmPackage\Nova\Fields\UserAvatar;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
