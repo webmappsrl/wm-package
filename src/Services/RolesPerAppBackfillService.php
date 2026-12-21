@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Services;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Wm\WmPackage\Models\App;
@@ -154,7 +155,7 @@ class RolesPerAppBackfillService
     /** @return Collection<int, int> */
     protected function ownedAppIds(int|string $modelId, string $modelType): Collection
     {
-        if (! is_a($modelType, \Illuminate\Database\Eloquent\Model::class, true)) {
+        if (! is_a($modelType, Model::class, true)) {
             return collect();
         }
 
