@@ -3,7 +3,7 @@
 namespace Wm\WmPackage\Nova;
 
 use App\Nova\User as NovaUser;
-use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
+use Ebess\AdvancedNovaMediaLibrary\Fields\Images as EbessImages;
 use Illuminate\Support\Facades\Config;
 use Kongulov\NovaTabTranslatable\NovaTabTranslatable;
 use Laravel\Nova\Fields\BelongsTo;
@@ -906,7 +906,8 @@ class App extends Resource
     protected function home_tab(): array
     {
         return [
-            Images::make('Home Images', 'home_images'),
+            // Le immagini dell'app si sostituiscono intere, con le loro misure: niente ritaglio (oc:9184).
+            EbessImages::make('Home Images', 'home_images')->croppable(false),
             Boolean::make(__('Show searchbar'), 'show_search')
                 ->default(true)
                 ->hideFromIndex()
@@ -1274,24 +1275,25 @@ class App extends Resource
                 ->onlyOnDetail()
                 ->canSee(fn () => $this->appModel()->hasStoreLinks())
                 ->help(__('Single link and QR code to download the app: App Store on iOS, the app or Google Play on Android, the web app elsewhere.')),
-            Images::make(__('Icon'), 'icon')
+            // Le immagini dell'app si sostituiscono intere, con le loro misure: niente ritaglio (oc:9184).
+            EbessImages::make(__('Icon'), 'icon')->croppable(false)
                 ->singleMediaRules(['image', 'mimes:png', 'dimensions:min_width=1024,min_height=1024,ratio=1/1'])
                 ->help(__('Required size is :widthx:heightpx', ['width' => 1024, 'height' => 1024]))
                 ->hideFromIndex(),
-            Images::make(__('Splash image'), 'splash')
+            EbessImages::make(__('Splash image'), 'splash')->croppable(false)
                 ->singleMediaRules(['image', 'mimes:png', 'dimensions:min_width=2732,min_height=2732,ratio=1/1'])
                 ->help(__('Required size is :widthx:heightpx', ['width' => 2732, 'height' => 2732]))
                 ->hideFromIndex(),
-            Images::make(__('Icon small'), 'icon_small')
+            EbessImages::make(__('Icon small'), 'icon_small')->croppable(false)
                 ->help(__('Required size is :widthx:heightpx', ['width' => 512, 'height' => 512]))
                 ->hideFromIndex(),
-            Images::make(__('My paths image'), 'my_paths')
+            EbessImages::make(__('My paths image'), 'my_paths')->croppable(false)
                 ->help(__('Box image (ratio 2.2:1, object-fit cover). Minimum :minwx:minhpx, recommended :recwx:rechpx or larger for retina screens.', ['minw' => 800, 'minh' => 360, 'recw' => 2214, 'rech' => 1013]))
                 ->hideFromIndex(),
-            Images::make(__('My downloads image'), 'my_downloads')
+            EbessImages::make(__('My downloads image'), 'my_downloads')->croppable(false)
                 ->help(__('Box image (ratio 2.2:1, object-fit cover). Minimum :minwx:minhpx, recommended :recwx:rechpx or larger for retina screens.', ['minw' => 800, 'minh' => 360, 'recw' => 2214, 'rech' => 1013]))
                 ->hideFromIndex(),
-            Images::make(__('Share frame image'), 'share_frame')
+            EbessImages::make(__('Share frame image'), 'share_frame')->croppable(false)
                 ->singleMediaRules(['image', 'mimes:png,jpg,jpeg', 'dimensions:min_width=1080,min_height=1920,ratio=9/16'])
                 ->help(__('Branded background frame used to compose the track-share image (9:16), shared via any channel (not Instagram Stories specifically). Required size is :widthx:heightpx or larger with the same 9:16 ratio.', ['width' => 1080, 'height' => 1920]))
                 ->hideFromIndex(),

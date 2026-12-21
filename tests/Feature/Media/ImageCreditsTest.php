@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
+use Ebess\AdvancedNovaMediaLibrary\Fields\Images as EbessImages;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Nova\Http\Requests\NovaRequest;
@@ -11,6 +11,7 @@ use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Nova\EcPoi as EcPoiResource;
 use Wm\WmPackage\Nova\Fields\ImageCredits;
+use Wm\WmPackage\Nova\Fields\Images as WmImages;
 use Wm\WmPackage\Services\GeoJsonService;
 
 /**
@@ -77,9 +78,10 @@ it('porta autore e credits anche nelle foto del GeoJSON, accanto alla didascalia
 
 it('fa scrivere didascalia, autore e credits su ogni foto in Nova', function () {
     $images = collect((new EcPoiResource(new EcPoi))->fields(NovaRequest::create('/')))
-        ->first(fn ($field) => $field instanceof Images && $field->attribute === 'default');
+        ->first(fn ($field) => $field instanceof EbessImages && $field->attribute === 'default');
 
     expect($images)->not->toBeNull()
         ->and(collect($images->meta['customPropertiesFields'])->pluck('attribute')->all())
-        ->toBe([ImageCredits::CAPTION, ImageCredits::AUTHOR, ImageCredits::CREDITS]);
+        // In fondo il campo nascosto con l'id, che fa tenere i dati alla foto ritagliata (oc:9184).
+        ->toBe([ImageCredits::CAPTION, ImageCredits::AUTHOR, ImageCredits::CREDITS, WmImages::SOURCE_MEDIA_ID]);
 });

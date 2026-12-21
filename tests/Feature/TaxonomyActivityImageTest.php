@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
+use Ebess\AdvancedNovaMediaLibrary\Fields\Images as EbessImages;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
@@ -11,6 +11,7 @@ use Laravel\Nova\Http\Requests\NovaRequest;
 use Tests\TestCase;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\TaxonomyActivity;
+use Wm\WmPackage\Nova\Fields\Images as WmImages;
 use Wm\WmPackage\Nova\TaxonomyActivity as TaxonomyActivityResource;
 
 uses(TestCase::class, DatabaseTransactions::class);
@@ -39,12 +40,13 @@ it('shows a single-image field on the default collection in the TaxonomyActivity
     $activity = TaxonomyActivity::create(['identifier' => 'hiking-'.uniqid(), 'name' => ['it' => 'Escursionismo']]);
 
     $field = collect((new TaxonomyActivityResource($activity))->fields(NovaRequest::create('/')))
-        ->first(fn ($field) => $field instanceof Images && $field->attribute === 'default');
+        ->first(fn ($field) => $field instanceof EbessImages && $field->attribute === 'default');
 
     expect($field)->not->toBeNull();
 
     $field->resolve($activity);
 
     expect($field->meta['multiple'] ?? null)->toBeFalse()
-        ->and($field->helpText)->toBe(__('Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.'));
+        // Dopo il testo della Resource, l'avviso che il ritaglio elimina l'originale (oc:9184).
+        ->and($field->helpText)->toBe(__('Used in the activity carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.').'<br>'.__(WmImages::CROP_WARNING));
 });

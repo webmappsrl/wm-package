@@ -3,7 +3,7 @@
 namespace Wm\WmPackage\Nova;
 
 use App\Nova\User;
-use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
+use Ebess\AdvancedNovaMediaLibrary\Fields\Images as EbessImages;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -26,6 +26,7 @@ use Wm\WmPackage\Nova\Cards\LayerAnalytics\LayerAnalyticsCard;
 use Wm\WmPackage\Nova\Concerns\BuildsTaxonomyFields;
 use Wm\WmPackage\Nova\Fields\FeatureCollectionMap\src\FeatureCollectionMap;
 use Wm\WmPackage\Nova\Fields\ImageCredits;
+use Wm\WmPackage\Nova\Fields\Images as WmImages;
 use Wm\WmPackage\Nova\Fields\LayerFeatures\LayerFeatures;
 use Wm\WmPackage\Nova\Fields\PropertiesPanel;
 use Wm\WmPackage\Nova\Filters\AppFilter;
@@ -191,8 +192,10 @@ class Layer extends AbstractGeometryResource
                 ->nullable()
                 ->searchable(),
             // Didascalia, autore e crediti come le foto di tracce e POI: escono nel config.json (oc:9190)
-            Images::make(__('Image'), 'default')->customPropertiesFields(ImageCredits::fields()),
-            Images::make(__('Logo'), 'logo')
+            WmImages::make(__('Image'), 'default')->customPropertiesFields(ImageCredits::fields()),
+            // Il logo si sostituisce intero, con le sue proporzioni: niente ritaglio (oc:9184).
+            EbessImages::make(__('Logo'), 'logo')
+                ->croppable(false)
                 ->singleMediaRules(['mimes:png,webp', 'dimensions:ratio=1/1']),
             PropertiesPanel::makeWithModel(__('Properties'), 'properties', $this, true)->collapsible(),
             $this->configDetailPanel(),
