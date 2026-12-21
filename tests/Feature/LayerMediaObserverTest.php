@@ -108,3 +108,59 @@ it('does not dispatch UpdateAppConfigJob when a logo-named media is added to a n
 
     Bus::assertNotDispatched(UpdateAppConfigJob::class);
 });
+
+// oc:9190: didascalia, autore e crediti scritti in Nova su una foto già caricata arrivano al config.json
+
+it('dispatches UpdateAppConfigJob when the custom properties of a Layer media change', function () {
+    Storage::fake('wmfe');
+    $layer = makeLayerForMediaObserverTest();
+
+    $media = $layer->addMedia(UploadedFile::fake()->image('cover.png', 512, 512))
+        ->toMediaCollection('default');
+
+    // Vedi sopra: il lock di ShouldBeUnique preso dall'aggiunta va liberato.
+    app('cache')->forgetDriver('redis');
+
+    Bus::fake();
+
+    $media->setCustomProperty('author', 'Autore della foto');
+    $media->save();
+
+    assertUpdateAppConfigJobDispatchedWithDelayFor($layer);
+});
+
+it('does not dispatch UpdateAppConfigJob when a Layer media is saved without custom property changes', function () {
+    Storage::fake('wmfe');
+    $layer = makeLayerForMediaObserverTest();
+
+    $media = $layer->addMedia(UploadedFile::fake()->image('cover.png', 512, 512))
+        ->toMediaCollection('default');
+
+    app('cache')->forgetDriver('redis');
+
+    Bus::fake();
+
+    // Come la generazione delle conversioni: cambia un'altra colonna
+    $media->generated_conversions = ['thumbnail_400_200' => true];
+    $media->save();
+
+    Bus::assertNotDispatched(UpdateAppConfigJob::class);
+});
+
+it('does not load the model nor dispatch when the custom properties of a non-Layer media change', function () {
+    Storage::fake('wmfe');
+    App::factory()->createQuietly();
+    $poi = EcPoi::factory()->createQuietly();
+
+    $media = $poi->addMedia(UploadedFile::fake()->image('poi.png', 512, 512))
+        ->toMediaCollection('default');
+    $media = $media->fresh();
+
+    Bus::fake();
+
+    $media->setCustomProperty('credits', 'Crediti della foto');
+    $media->save();
+
+    Bus::assertNotDispatched(UpdateAppConfigJob::class);
+    expect($media->relationLoaded('model'))->toBeFalse();
+});

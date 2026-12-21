@@ -51,3 +51,10 @@ Si applica quando tocchi modelli, trait, observer o enum del package.
   non prende. Fra le tassonomie l'alias c'è solo per `TaxonomyActivity`: per dare un media a un'altra
   aggiungi il suo, ma non dove uno shard ha una propria classe con quel nome (camminiditalia ha
   `App\Models\TaxonomyPoiType`) (oc:9080).
+- `EcTrackObserver` ha `$afterCommit = true`: dentro una transazione, cioè in ogni salvataggio da
+  Nova, anche `saving()` gira **dopo** il commit. Un attributo cambiato lì non arriva nel database
+  (oggi succede a `properties.name` e `properties.searchable`), e un'eccezione lì arriva a dati già
+  salvati e impedisce a `updated()` di accodare la pubblicazione. Ciò che va salvato si mette in
+  `static::saving()` nel modello, come `EcTrack::refreshNotAccessibleUpdatedAt()`. Un test che salva
+  fuori da una transazione non se ne accorge: usa `DB::transaction(fn () => $track->save())`
+  (oc:8680).

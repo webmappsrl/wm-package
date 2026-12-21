@@ -92,6 +92,86 @@ it('un Editor modifica un istanza in istruttoria', function () {
         ->assertOk();
 });
 
+/**
+ * Un'istanza con una geometria nota, scritta con SQL puro come fa il dominio:
+ * serve a dimostrare che il salvataggio del form non la tocca (oc:9180).
+ */
+function istanzaConGeometria(string $source, TrailApplicationStatus $status = TrailApplicationStatus::UnderReview): TrailApplicationModel
+{
+    $application = TrailApplicationModel::factory()->create([
+        'source' => $source,
+        'status' => $status,
+        'name' => 'Sentiero Monte Linas',
+    ]);
+    DB::statement(
+        'UPDATE trail_applications SET geometry = ST_GeomFromText(?, 4326) WHERE id = ?',
+        ['MULTILINESTRING Z ((1 1 0, 2 2 0))', $application->id]
+    );
+
+    return $application->refresh();
+}
+
+function geometriaIstanza(TrailApplicationModel $application): string
+{
+    return DB::selectOne('SELECT ST_AsText(geometry) AS wkt FROM trail_applications WHERE id = ?', [$application->id])->wkt;
+}
+
+it('un Editor rinomina un istanza d ufficio in istruttoria e la geometria non cambia', function () {
+    Bus::fake();
+    creaActionEvents();
+    $application = istanzaConGeometria('office');
+    $before = geometriaIstanza($application);
+
+    $this->actingAs(utenteHttp('Editor'))
+        ->putJson("/nova-api/trail-applications/{$application->id}", [
+            'name' => 'Sentiero del Monte Linas',
+            'properties->manual_data->distance' => 12.5,
+        ])
+        ->assertOk();
+
+    $application->refresh();
+
+    expect($application->name)->toBe('Sentiero del Monte Linas')
+        ->and(geometriaIstanza($application))->toBe($before)
+        ->and((float) $application->properties['manual_data']['distance'])->toBe(12.5);
+});
+
+it('la denominazione di un istanza d ufficio e obbligatoria e lunga al massimo 255 caratteri', function (string $name) {
+    Bus::fake();
+    creaActionEvents();
+    $application = istanzaConGeometria('office');
+
+    $this->actingAs(utenteHttp('Editor'))
+        ->putJson("/nova-api/trail-applications/{$application->id}", ['name' => $name])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+
+    expect($application->refresh()->name)->toBe('Sentiero Monte Linas');
+})->with(['vuota' => '', 'troppo lunga' => str_repeat('a', 256)]);
+
+it('il nome di un istanza dello sportello non cambia dal form di Nova', function () {
+    Bus::fake();
+    creaActionEvents();
+    $application = istanzaConGeometria('api');
+
+    $this->actingAs(utenteHttp('Editor'))
+        ->putJson("/nova-api/trail-applications/{$application->id}", ['name' => 'Altro'])
+        ->assertOk();
+
+    expect($application->refresh()->name)->toBe('Sentiero Monte Linas');
+});
+
+it('un Editor non puo modificare un istanza d ufficio approvata', function () {
+    Bus::fake();
+    $application = istanzaConGeometria('office', TrailApplicationStatus::Approved);
+
+    $this->actingAs(utenteHttp('Editor'))
+        ->putJson("/nova-api/trail-applications/{$application->id}", ['name' => 'Altro'])
+        ->assertForbidden();
+
+    expect($application->refresh()->name)->toBe('Sentiero Monte Linas');
+});
+
 it('un Validator non puo eseguire l Action Approva', function () {
     // Stesso impianto di ApproveTrailApplicationTest: con questo setup
     // l'Action, se eseguita, approverebbe davvero l'istanza. Senza, il buco

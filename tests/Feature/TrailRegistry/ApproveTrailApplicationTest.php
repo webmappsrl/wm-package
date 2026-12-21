@@ -81,6 +81,22 @@ it('approvando crea il sentiero, gli attacca la geometria e assegna il codice', 
     expect($this->application->fresh()->status)->toBe(TrailApplicationStatus::Approved);
 });
 
+it('dopo una rinomina il registro mostra il nome nuovo e l EcTrack nasce con quello', function () {
+    // La rinomina e' quella del form di Nova sulle istanze d'ufficio (oc:9180):
+    // un update del modello, non una scrittura SQL.
+    $this->application->update(['name' => 'Sentiero del Monte Linas']);
+
+    expect($this->code->refresh()->denomination)->toBe('Sentiero del Monte Linas');
+
+    (new ApproveTrailApplication)->handle(
+        emptyActionFields(),
+        collect([$this->application->fresh()]),
+    );
+
+    $track = EcTrack::latest('id')->first();
+    expect($track->getTranslation('name', 'it'))->toBe('Sentiero del Monte Linas');
+});
+
 it('approvando due volte non crea due sentieri', function () {
     $action = new ApproveTrailApplication;
 
