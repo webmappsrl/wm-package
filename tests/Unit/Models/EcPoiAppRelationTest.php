@@ -5,10 +5,10 @@ namespace Tests\Unit\Models;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Regression test: EcPoi::app() must resolve to Wm\WmPackage\Models\App, not the

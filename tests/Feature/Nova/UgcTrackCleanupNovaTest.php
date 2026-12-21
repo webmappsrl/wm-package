@@ -18,7 +18,7 @@ class UgcTrackCleanupTestUserResource extends AbstractUserResource
 
 // `AbstractUgcResource` non nomina piu' la Resource utente di uno shard: la chiede a
 // `userResource()`, che qui restituisce quella del test.
-Wm\WmPackage\Nova\UgcTrack::usingUserResource(UgcTrackCleanupTestUserResource::class);
+UgcTrackResource::usingUserResource(UgcTrackCleanupTestUserResource::class);
 
 beforeEach(function () {
     config()->set('wm-package.ugc_track_max_accuracy_meters', 40.0);

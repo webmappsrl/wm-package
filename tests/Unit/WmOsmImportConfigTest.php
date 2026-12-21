@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-
-
 it('exposes wm-osm-import config with defaults', function () {
     expect(config('wm-osm-import.request_delay_ms'))->toBe(350)
         ->and(config('wm-osm-import.max_ids_per_run'))->toBe(500);

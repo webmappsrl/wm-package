@@ -3,9 +3,9 @@
 namespace Tests\Unit\Providers;
 
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Facades\OsmClient;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Some real (short) cases taken from OSM2CAI project with SDA=4

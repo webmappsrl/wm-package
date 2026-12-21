@@ -2,7 +2,6 @@
 
 namespace Wm\WmPackage\Nova;
 
-
 use Illuminate\Validation\Rules;
 use Laravel\Nova\Fields\FormData;
 use Laravel\Nova\Fields\HasMany;

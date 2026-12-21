@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Nova;
 
+use App\Nova\User;
 use Ebess\AdvancedNovaMediaLibrary\Fields\Images;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -135,7 +136,7 @@ abstract class AbstractUgcResource extends AbstractGeometryResource
     protected static function userResource(): ?string
     {
         return static::$userResource
-            ?? (class_exists(\App\Nova\User::class) ? \App\Nova\User::class : null);
+            ?? (class_exists(User::class) ? User::class : null);
     }
 
     /**
@@ -148,5 +149,4 @@ abstract class AbstractUgcResource extends AbstractGeometryResource
     {
         static::$userResource = $resource;
     }
-
 }
