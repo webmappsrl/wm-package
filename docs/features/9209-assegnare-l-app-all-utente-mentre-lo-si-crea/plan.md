@@ -1,5 +1,5 @@
 > Ticket: oc:9209
-> Stato: in approvazione
+> Stato: fatto
 
 # Piano — package
 
@@ -104,6 +104,8 @@ risponde come prima.
 
 ## 3. `User`: la scrittura con l'app
 
+⚠️ Fatto diversamente: anche i permessi dati direttamente passano da un override — vedi «Divergenze dal piano» in [notes.md](notes.md).
+
 `assignRole()`, `syncRoles()` e `removeRole()` sovrascritte ([R6](overview.md#r6)): impongono
 l'app, dentro una closure che la imposta e la ripristina in `finally`.
 
@@ -170,6 +172,8 @@ una Resource che non dichiara il permesso lo segnala invece di non filtrare.
 
 ## 6. Il controllo di coerenza all'avvio
 
+⚠️ Fatto diversamente: il controllo tace anche quando la tabella non c'è e sotto test — vedi [notes.md](notes.md).
+
 `src/WmPackageServiceProvider.php` — se la config e lo schema non sono entrambi al nuovo modello,
 lo shard lo dichiara con un errore che dice cosa lanciare ([R9](overview.md#r9)).
 
@@ -205,6 +209,8 @@ closure del task 3 è già chiusa. `$teamPivot` è catturato alla chiamata, quin
 sull'app giusta — ma è il percorso del ticket, e va dimostrato, non dedotto.
 
 ## 8. I punti che scrivono ruoli fuori da una richiesta
+
+⚠️ Fatto diversamente: l'`Editor` dell'import si assegna nel job, non nel service — vedi «Divergenze dal piano» in [notes.md](notes.md).
 
 - `src/Http/Controllers/AuthController.php:244` — l'app dal `referrer`, che la registrazione ha
   già (`:112-113, 167, 236`).

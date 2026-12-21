@@ -1,5 +1,5 @@
 > Ticket: oc:9209
-> Stato: in approvazione
+> Stato: fatto
 
 # Il ruolo di un utente si registra su un'app: i teams di spatie al posto di `assignables`
 
@@ -14,7 +14,7 @@ La tabella `assignables`, il modello `Assignment`, il trait `AssignableModel`, i
 utente lavora su quest'app» — è dentro `model_has_roles`, insieme al ruolo.
 
 **Come si leggono i ruoli non cambia.** `hasRole('Administrator')` e `can('access-nova')`
-rispondono come oggi, su ogni shard: «ha quel ruolo su almeno un'app». L'app entra nel discorso
+rispondono come prima, su ogni shard: «ha quel ruolo su almeno un'app». L'app entra nel discorso
 solo in tre posti, e sempre perché il codice la nomina: `canEditApp($appId, …)`, il filtro delle
 liste di Nova, e la **scrittura** di un ruolo.
 
@@ -109,30 +109,68 @@ Verificato sul locale di forestas il 21/12/2026, con un prototipo funzionante.
 - <a id="r1"></a>**R1** — Ogni assegnazione di un ruolo è registrata su un'app, e un'assegnazione
   di un ruolo di contenuto senza app non esiste. L'app registrata restringe **solo** i controlli
   che la nominano ([R5](#r5), [R7](#r7)); gli altri non la guardano.
+
+  **Verifica**: migration lanciata sul database reale di forestas — le 9 righe esistenti sono
+  tutte su un'app o su `App::ANY`, nessuna nulla, e la colonna è `NOT NULL` senza default. Le
+  policy su una traccia dell'app 1 rispondono come prima del cambiamento per tutti e quattro i
+  ruoli, `delete` dell'owner compreso.
+
 - <a id="r13"></a>**R13** — Un ruolo che non restringe per app si registra dichiarandolo, con un
   valore che significa «non dato per un'app», e non occupando un'app a caso. Deve quindi essere
   possibile assegnarlo quando di app non ce n'è ancora nessuna: è il caso di uno shard che parte
   da zero, dove il primo amministratore nasce prima della prima app. Quel valore **non coincide
   mai con l'id di un'app reale**, è uno solo per tutto il package, e **vale sempre**, anche dove
   l'app è una sola: altrimenti uno shard con una app e uno con molte registrerebbero la stessa
-  cosa in due modi diversi.
+  cosa in due modi diversi. **Anche un ruolo di contenuto, quando di app non ce n'è nessuna, si
+  registra su quel valore**: quello stato appartiene all'installazione e non all'autorizzazione,
+  e fermarsi lì impedirebbe al seeder di uno shard nuovo di creare l'utente che l'app la possiede
+  (deciso durante il lavoro, vedi [notes.md](notes.md)).
+
+  **Verifica**: su forestas, migration lanciata sul database reale — `Administrator` e `Sus` su
+  `app_id = 0`, `Editor` ed `EcEditor` sull'app 1. Con due app, `assignRole('EcEditor')` senza
+  app si ferma; con l'app indicata scrive. Con zero app, le suite dei due repo (2321 e 1047
+  test) girano verdi, seeder compreso.
 - <a id="r2"></a>**R2** — Dove lo shard ha una sola app, creare un utente e dargli un ruolo basta:
   l'app risulta registrata senza che nessuno la scelga, e l'utente vede subito i contenuti di
   quell'app.
+
+  **Verifica**: su forestas (una sola app), il percorso esatto di Nova — `syncRoles` sul modello
+  non ancora salvato, poi `save()` — produce `EcEditor (Sardegna Sentieri)`, `can('manage-ec-tracks')`
+  vero e `editableAppIds` `[1]`, senza che nessuno abbia scelto l'app.
+
 - <a id="r3"></a>**R3** — Dove le app sono più di una, chi assegna un ruolo di contenuto sceglie
   su quale app vale, in creazione e in modifica; assegnare un ruolo su un'app non tocca i ruoli
   che quell'utente ha sulle altre. Per i ruoli che non sono ristretti per app non si chiede di
   sceglierla, perché la scelta non avrebbe effetto; quali siano si ricava dai ruoli stessi, non da
   una lista scritta a mano che ogni shard dovrebbe aggiornare.
+
+  **Verifica**: con due app il campo «App of the roles» compare (`authorizedToSee` vero; con una
+  sola, falso) e porta le due app fra le opzioni. `assignRole('EcEditor', $secondaApp)` scrive sulla
+  seconda senza toccare le righe della prima; `assignRole('Administrator')` nella stessa sessione
+  non chiede l'app e va su `App::ANY`. Quali ruoli restringano si ricava dai permessi del ruolo
+  (`roleRestrictsByApp()`), non da un elenco scritto a mano.
+
 - <a id="r4"></a>**R4** — **Un controllo di ruolo o permesso che non nomina un'app risponde «su
   almeno un'app»**, ovunque: in una richiesta web, in un comando artisan, in un job, in un test.
-  Nessuno dei controlli esistenti cambia risposta rispetto a oggi, su nessuno shard, e vale anche
+  Nessuno dei controlli esistenti cambia risposta rispetto a prima, su nessuno shard, e vale anche
   per i permessi diretti residui, che restano visibili finché non vengono tolti.
+
+  **Verifica**: fuori da una richiesta HTTP, i quattro ruoli di forestas rispondono come prima —
+  `Administrator` ed `Editor` ed `EcEditor` hanno `access-nova` e `manage-ec-tracks`, `Sus` no. Le
+  suite dei due repo girano verdi (2321 e 1047 test), e misurano quei controlli nei tre contesti:
+  richiesta, comando, test.
+
 - <a id="r5"></a>**R5** — Un controllo **su un'app precisa** si fa nominandola, e non dipende da
   nessuno stato impostato altrove nella richiesta. Chi ha il permesso lo esercita sulle app in cui
-  ha un ruolo che lo porta e su quelle di cui è owner (`apps.user_id`), come oggi: l'essere owner
+  ha un ruolo che lo porta e su quelle di cui è owner (`apps.user_id`), come prima: l'essere owner
   non sostituisce il permesso, si somma alle app in cui vale. I permessi diretti residui non
   contano per questa via.
+
+  **Verifica**: `canEditApp(1, 'manage-ec-tracks')` è vero per `Editor` ed `EcEditor`, falso per
+  `Sus`, e falso sull'app 2 per tutti; l'`Administrator` passa invece dal `before()` delle policy,
+  come prima. `editableAppIds()` somma le app dei ruoli e quelle di `apps.user_id` senza che
+  l'una sostituisca l'altra.
+
 - <a id="r6"></a>**R6** — **Scrivere** un ruolo richiede l'app, e passa da metodi del package che
   la impongono: dove ce n'è una sola è quella, dove sono più di una e non è indicata l'operazione
   fallisce con un errore esplicito. Nessuna scrittura può toccare i ruoli di un'app diversa da
@@ -140,23 +178,65 @@ Verificato sul locale di forestas il 21/12/2026, con un prototipo funzionante.
   valore di [R13](#r13) se non restringe, su un'app se è di contenuto — e togliere un ruolo lo
   toglie davvero: chi lo rimuove non deve ritrovarselo addosso perché una riga di genere diverso
   è rimasta indietro.
+
+  **Verifica**: in sequenza sullo stesso utente — `assignRole('Administrator')` → `@0`;
+  `assignRole('EcEditor')` → `@1`; `syncRoles(['Administrator','Editor'])` → `@0` e `@1` nella
+  stessa chiamata, cioè due destinazioni diverse; `removeRole('Administrator')` lo toglie ovunque;
+  `syncRoles([])` svuota. Vale anche per i permessi dati direttamente, che hanno la stessa colonna
+  obbligatoria: `givePermissionTo` e `revokePermissionTo` passano dagli stessi metodi. Cercate in
+  package e shard le scritture diritte sulla relazione: l'unica, in `AuthController`, è stata
+  portata su `syncRoles`.
+
 - <a id="r7"></a>**R7** — Le liste di Nova e le policy restringono ai contenuti delle app in cui
   l'utente ha **quel permesso**, non in cui ha un ruolo qualunque.
+
+  **Verifica**: misurato sulle 757 tracce di forestas — `EcEditor`, `Editor` e `Administrator` le
+  vedono, `Sus` ne vede **0**. Con il criterio sbagliato («un ruolo qualsiasi su quell'app») il
+  `Sus` ne vedeva 757: è la differenza che il requisito chiede.
+
 - <a id="r8"></a>**R8** — `assignables`, `Assignment`, `AssignableModel` e `AssignableRegistry`
   non esistono più, e nessuna schermata di Nova mostra un'assegnazione separata dal ruolo: chi
   amministra vede la coppia ruolo-app.
+
+  **Verifica**: `src/Models/Assignment.php`, `src/Traits/AssignableModel.php` e
+  `src/Support/AssignableRegistry.php` eliminati, la tabella `assignables` non esiste più nel
+  database dopo la migration, e il riquadro «Assigned users» su App e la colonna «Assigned apps»
+  sulla scheda utente sono sostituiti dalla colonna che mostra la coppia, per esempio
+  `Editor (Sardegna Sentieri)`.
+
 - <a id="r9"></a>**R9** — Uno shard il cui database e la cui configurazione non sono entrambi
   passati al nuovo modello lo dichiara con un errore che dice cosa lanciare, **senza impedire di
   lanciarlo**: i comandi di migration e di configurazione restano eseguibili, e il controllo non
   interroga lo schema a ogni richiesta.
+
+  **Verifica**: spenta `permission.teams` con la colonna presente, l'applicazione si ferma
+  all'avvio con il messaggio che nomina il rimedio; riaccesa, riparte. `migrate`,
+  `vendor:publish`, `config:` e `cache:` restano eseguibili, ed è da lì che si esce. Il controllo
+  tace quando la tabella non c'è ancora — database non migrato — e non gira sotto test, dove lo
+  schema si rifà a ogni corsa.
+
 - <a id="r10"></a>**R10** — Le definizioni dei ruoli restano condivise fra le app (`roles.app_id`
   sempre nullo): un ruolo nuovo non nasce legato a un'app per effetto del contesto in cui è stato
   creato.
+
+  **Verifica**: su forestas tutti e sette i ruoli hanno `roles.app_id` nullo, e un ruolo creato
+  con un contesto d'app attivo nasce anch'esso nullo.
+
 - <a id="r11"></a>**R11** — Dove i ruoli di un utente vengono mostrati o contati, chi ha lo stesso
   ruolo su più app lo vede una volta sola.
+
+  **Verifica**: un utente con `EcEditor` su due app ha due righe in `model_has_roles`, ma
+  `$user->roles` ne mostra **uno solo**, e la colonna di Nova scrive `EcEditor (Seconda, Sardegna
+  Sentieri)` — il ruolo una volta, le app accanto.
+
 - <a id="r12"></a>**R12** — Il backfill non inventa e non cancella: deriva l'app da `apps.user_id`
   per i ruoli di contenuto, registra come non ristretti ([R13](#r13)) quelli che non lo sono, e
   sulle righe che non sa derivare si ferma elencandole, perché chi lancia la migration decida.
+
+  **Verifica**: sul database reale di forestas il backfill ha derivato `Editor` ed `EcEditor`
+  sull'app 1 e lasciato `Administrator` e `Sus` non ristretti, senza righe perse: `run()` controlla
+  che ogni coppia utente-ruolo presente prima esista dopo, e solleva se non è così. Nessuna riga
+  è risultata non derivabile; quelle che lo fossero vengono elencate invece di essere indovinate.
 
 ## Rischi
 
@@ -197,7 +277,7 @@ Verificato sul locale di forestas il 21/12/2026, con un prototipo funzionante.
   chiave esterna a cascata l'amministratore perderebbe il ruolo. È il motivo di [R13](#r13), ed è
   anche la ragione per cui su `app_id` non va nessuna chiave esterna: il valore che significa
   «nessuna app» non corrisponde a nessuna riga di `apps`.
-- **Con zero app oggi non si parte.** `database/seeders/SardegnaSentieriSeeder.php` scrive i ruoli
+- **Con zero app non si sarebbe partiti.** `database/seeders/SardegnaSentieriSeeder.php` scriveva i ruoli
   alle righe 28 e 39 e crea l'app alla 42: con `app_id` NOT NULL dentro la primary key, su uno
   shard nuovo quelle due scritture falliscono e l'installazione si ferma. Il ruolo di contenuto
   (`Editor`, riga 28) resta comunque da spostare dopo la creazione dell'app, perché per quello
@@ -221,9 +301,11 @@ Verificato sul locale di forestas il 21/12/2026, con un prototipo funzionante.
   scrittura di un `Administrator` diventerebbe una lettura su tutte le app, e il `detach` che
   segue toglierebbe i ruoli di ognuna.
 - **Un `Role::create()` o `findOrCreate()` chiamato con un contesto attivo nasce legato a
-  quell'app** (`Role.php:60-63`), violando [R10](#r10) senza nessun segnale. Oggi
-  `RolesAndPermissionsService.php:95-102` usa `firstOrCreate` del query builder e non ci passa, ma
-  è una riga che chiunque riscriverebbe senza saperlo.
+  quell'app** (`Role.php:60-63`), violando [R10](#r10) senza nessun segnale.
+  `RolesAndPermissionsService.php:95-102` usa `firstOrCreate` del query builder e non ci passa —
+  misurato a lavoro finito: tutti e sette i ruoli di forestas hanno `app_id` nullo, e un ruolo
+  creato con un contesto attivo nasce anch'esso nullo. Resta una riga che chiunque riscriverebbe
+  senza saperlo.
 
 ## Out of scope
 
