@@ -116,6 +116,52 @@ sulla foto deve uscire con la foto, così chi la mostra non deve abbinare due el
 `JsonResource::filter()` trasforma in lista un array con chiavi tutte numeriche, quindi nel file su
 AWS la mappa per id perdeva gli id (oc:8959).
 
+### Ritaglio delle foto (le forbici)
+
+I campi foto del package usano `Wm\WmPackage\Nova\Fields\Images`, che estende `Images` di ebess
+(oc:9184). Negli import, dove servono entrambe, si chiamano `WmImages` ed `EbessImages`. La usano
+`AbstractEcResource`, `AbstractUgcResource`, l'«Image» di `Layer`, `TaxonomyTerm` e
+`TaxonomyActivity`; uno shard con campi foto propri è coperto solo se la adotta (forestas sì,
+osm2cai2 no: i suoi cinque campi restano con le forbici vuote).
+
+- **Perché le forbici aprivano una finestra vuota.** Senza `conversionOnForm` la miniatura del form
+  è l'originale, caricato da un `<img>` senza `crossorigin`; S3 aggiunge
+  `Access-Control-Allow-Origin` solo alle richieste con `Origin`, quindi la copia in cache del
+  browser non lo ha. Il cropper ricarica lo stesso URL con `crossOrigin="anonymous"`, il browser
+  usa la copia in cache e il controllo CORS fallisce. La classe aggiunge `wm-crop=1` all'URL
+  `__original__` (con `&` se c'è già una query string): per il browser è un altro indirizzo. Gli
+  URL temporanei firmati non si toccano.
+- **Salvare un ritaglio sostituisce la foto**: ebess cancella il media vecchio con il suo file e ne
+  crea uno nuovo, con un `id` nuovo. L'originale non si recupera; lo dice un avviso sotto il campo
+  (`CROP_WARNING`, tradotto nelle cinque lingue, accodato al `help()` della Resource).
+- **Le proprietà della foto vecchia passano a quella ritagliata**, solo nei campi con didascalia,
+  autore e crediti. Il campo nascosto `source_media_id` porta al form l'id di ogni foto; al
+  salvataggio la classe lo toglie dalla richiesta prima di ebess e accoppia gli id alle foto per
+  posizione, perché ebess le ordina con lo stesso indice della richiesta. Sulla foto ritagliata
+  ricopia le `custom_properties` della vecchia (chiavi dell'import comprese), tranne i campi del
+  form. La posizione la mette ebess. Se il numero di foto salvate non torna, non ricopia niente.
+- **Campi senza didascalia, autore e crediti** (foto UGC, immagini delle tassonomie): niente campo
+  nascosto, perché farebbe comparire la matita con un form vuoto. Lì il ritaglio non conserva le
+  altre proprietà; sulle UGC si perde `sha256`.
+- **Niente forbici** sui campi di `App` e sul logo dei layer (`->croppable(false)`): hanno misure
+  fisse e il ritaglio è libero.
+- **Una foto scelta con «Add Existing Media» si ritaglia dopo il salvataggio.** Prima i suoi URL
+  arrivano dalla `MediaResource` di ebess, senza il parametro, e il cropper resta vuoto.
+- **Il JS di ebess è parte del contratto**: la copia delle `custom_properties` sulla foto
+  ritagliata (`Gallery.vue`) e l'ordine per indice (`Media::setOrder()`). A ogni aggiornamento di
+  ebess va ripetuta la prova nel browser: i test PHP non vedono il JS.
+
+Strade scartate (oc:9184):
+
+- **`conversionOnForm('thumbnail_400_200')`**, cioè la miniatura piccola nel form: una foto appena
+  caricata si vedrebbe rotta finché la coda non genera la miniatura.
+- **Archiviare l'originale in una collection nascosta**: il redattore non potrebbe ripristinarlo da
+  solo, e i file originali li hanno i clienti.
+- **Salvare `source_media_id` sulle foto e toglierlo dopo**, come nella prima versione: a ogni
+  salvataggio del form partivano gli observer dei media di tutte le foto, anche senza ritaglio.
+- **Sostituire la rotta di «Add Existing Media»** per ritagliare prima del salvataggio: un pezzo
+  da mantenere a ogni aggiornamento di ebess, per un caso che si aggira salvando.
+
 ### Ricerca delle foto
 
 `Media::scopeMatchingText()` trova le foto che hanno **ogni parola** del testo nel nome, nel nome
