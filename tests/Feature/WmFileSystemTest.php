@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use Wm\WmPackage\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Wm\WmPackage\Tests\TestCase;
 
 class WmFileSystemTest extends TestCase
 {

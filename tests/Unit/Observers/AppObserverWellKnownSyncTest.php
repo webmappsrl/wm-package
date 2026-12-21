@@ -5,10 +5,10 @@ namespace Tests\Unit\Observers;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Jobs\SyncWellKnownRegistryJob;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class AppObserverWellKnownSyncTest extends TestCase
 {

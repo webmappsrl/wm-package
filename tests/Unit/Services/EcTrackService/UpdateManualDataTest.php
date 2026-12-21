@@ -2,8 +2,8 @@
 
 namespace Tests\Unit\Services\EcTrackService;
 
-use Wm\WmPackage\Models\EcTrack;
 use PHPUnit\Framework\Attributes\Test;
+use Wm\WmPackage\Models\EcTrack;
 
 class UpdateManualDataTest extends AbstractEcTrackServiceTest
 {

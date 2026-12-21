@@ -4,6 +4,7 @@ namespace Tests\Unit\Models;
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Unit\Services\EcTrackService\MockDemClient;
 use Wm\WmPackage\Http\Clients\DemClient;
 use Wm\WmPackage\Http\Resources\EcPoiResource;
@@ -12,7 +13,6 @@ use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Models\EcPoi;
 use Wm\WmPackage\Models\EcTrack;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class AppGetAllPoisGeojsonGlobalTest extends TestCase
 {

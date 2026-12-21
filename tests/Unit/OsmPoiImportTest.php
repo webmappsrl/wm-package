@@ -11,7 +11,6 @@ use Wm\WmPackage\Models\TaxonomyPoiType;
 use Wm\WmPackage\Services\Osm\OsmPoiImporter;
 use Wm\WmPackage\Services\Osm\OsmTaxonomyPoiTypeResolver;
 
-
 afterEach(function () {
     Mockery::close();
 });

@@ -12,7 +12,6 @@ use Wm\WmPackage\Nova\Actions\ImportEcPoiFromOsm;
 use Wm\WmPackage\Nova\EcPoi as EcPoiResource;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
 
-
 beforeEach(function () {
     config(['wm-package.super_admin_emails' => ['team@webmapp.it']]);
     RolesAndPermissionsService::seedDatabase();

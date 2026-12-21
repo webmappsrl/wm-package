@@ -21,6 +21,7 @@ use Wm\WmPackage\Jobs\App\ReindexAppContentsJob;
 use Wm\WmPackage\Observers\AppObserver;
 use Wm\WmPackage\Services\DetailTaxonomiesService;
 use Wm\WmPackage\Services\StorageService;
+use Wm\WmPackage\Traits\AssignableModel;
 use Wm\WmPackage\Traits\HasPackageFactory;
 use Wm\WmPackage\Traits\TaxonomyAbleModel;
 
@@ -33,7 +34,7 @@ use Wm\WmPackage\Traits\TaxonomyAbleModel;
  */
 class App extends Model implements HasMedia
 {
-    use HasPackageFactory, HasTranslations, InteractsWithMedia, TaxonomyAbleModel;
+    use AssignableModel, HasPackageFactory, HasTranslations, InteractsWithMedia, TaxonomyAbleModel;
 
     protected $guarded = [];
 

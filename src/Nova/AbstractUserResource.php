@@ -2,20 +2,20 @@
 
 namespace Wm\WmPackage\Nova;
 
-
 use Illuminate\Validation\Rules;
-use Laravel\Nova\Fields\FormData;
 use Laravel\Nova\Fields\HasMany;
 use Laravel\Nova\Fields\ID;
+use Laravel\Nova\Fields\MorphToMany;
 use Laravel\Nova\Fields\Password;
+use Laravel\Nova\Fields\Select;
 use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Filters\Filter;
 use Laravel\Nova\Http\Requests\NovaRequest;
 use Laravel\Nova\Nova;
-use Spatie\Permission\Models\Permission;
 use Vyuldashev\NovaPermission\PermissionBooleanGroup;
 use Vyuldashev\NovaPermission\RoleBooleanGroup;
 use Wm\WmPackage\Models\App as AppModel;
+use Wm\WmPackage\Models\Assignment;
 use Wm\WmPackage\Nova\Fields\UserAvatar;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
@@ -39,6 +39,14 @@ abstract class AbstractUserResource extends Resource
         'name',
         'email',
     ];
+
+    /**
+     * Le app assegnate si mostrano nella lista: senza questo Nova le caricherebbe una query per
+     * riga (oc:9158).
+     *
+     * @var array
+     */
+    public static $with = ['assignedApps', 'permissions'];
 
     /**
      * Get the fields displayed by the resource.
@@ -97,52 +105,33 @@ abstract class AbstractUserResource extends Resource
 
                     $model->syncRoles($roles->toArray());
                 }),
+            // I permessi si danno con i ruoli, mai alla singola persona: è la regola del team, e
+            // un permesso diretto sopravvive al ruolo che l'ha ispirato — resta addosso a chi lo
+            // ha anche quando gli si cambia mestiere, e non si vede da nessuna parte se non qui
+            // (oc:9158). Quindi questo campo non ne scrive più: è di sola lettura, e compare solo
+            // dove righe dirette esistono già, come residuo da togliere. Dove non ce ne sono —
+            // forestas, oggi — la colonna sparisce dalla lista e dalla scheda.
             PermissionBooleanGroup::make(__('Permissions'), 'permissions')
-                ->readonly(fn (NovaRequest $request) => ! RolesAndPermissionsService::allowsUser($request->user()))
-                ->fillUsing(function (NovaRequest $request, $model, $attribute, $requestAttribute) {
-                    if (! RolesAndPermissionsService::allowsUser($request->user())) {
-                        return;
-                    }
+                ->readonly()
+                ->canSee(fn () => $this->resource?->exists && $this->resource->getDirectPermissions()->isNotEmpty())
+                ->fillUsing(fn () => null),
 
-                    if (! $request->exists($requestAttribute)) {
-                        return;
-                    }
+            // Le stesse app, nella lista: un `MorphToMany` sull'index non c'è, e senza questa
+            // colonna per sapere chi è assegnato e chi no si aprono gli utenti uno per uno
+            // (oc:9158). Lo vede chi assegna, come il campo qui sotto da cui le righe si scrivono.
+            Text::make(__('Assigned apps'), fn () => $this->assignedApps->pluck('name')->implode(', ') ?: '—')
+                ->onlyOnIndex()
+                ->canSee(fn (NovaRequest $request) => $request->user()?->can(RolesAndPermissionsService::MANAGE_ASSIGNMENTS) ?? false),
 
-                    $decoded = json_decode($request[$requestAttribute], true);
-                    if (! is_array($decoded)) {
-                        return;
-                    }
+            MorphToMany::make(__('Assigned apps'), 'assignedApps', static::appResource())
+                ->fields(fn () => [
+                    Select::make(__('Role'), 'role')
+                        ->options([Assignment::ROLE_EDITOR => __('Editor')])
+                        ->default(Assignment::ROLE_EDITOR)
+                        ->rules('required'),
+                ])
+                ->canSee(fn (NovaRequest $request) => $request->user()?->can(RolesAndPermissionsService::MANAGE_ASSIGNMENTS) ?? false),
 
-                    $values = collect($decoded)
-                        ->filter(fn ($value) => $value)
-                        ->keys()
-                        ->toArray();
-
-                    if ($request->user()->id === $model->id) {
-                        $existing = $model->getDirectPermissions()->pluck('name')->toArray();
-                        $values = array_unique(array_merge($values, $existing));
-                    }
-
-                    $model->syncPermissions($values);
-                })
-                ->dependsOn('roles', function (PermissionBooleanGroup $field, NovaRequest $request, FormData $formData) {
-                    $roles = $formData->get('roles');
-                    $rolesArray = json_decode($roles, true);
-
-                    $permissions = collect();
-
-                    if (isset($rolesArray['Administrator']) && $rolesArray['Administrator'] === true) {
-                        $permissions = $permissions->merge(Permission::where('name', 'manage roles and permissions')->pluck('name', 'name'));
-                    }
-
-                    if (isset($rolesArray['Validator']) && $rolesArray['Validator'] === true) {
-                        $permissions = $permissions->merge(Permission::where('name', 'like', 'validate %')->pluck('name', 'name'));
-                    }
-
-                    $field->options(function () use ($permissions) {
-                        return $permissions->toArray();
-                    });
-                }),
             HasMany::make(__('UGC POIs'), 'ugc_pois', static::ugcPoiResource())
                 ->onlyOnDetail()
                 ->canSee(fn (NovaRequest $request) => optional($request->user())->hasRole('Administrator')),
@@ -165,6 +154,17 @@ abstract class AbstractUserResource extends Resource
     protected static function ugcPoiResource(): string
     {
         return class_exists(\App\Nova\UgcPoi::class) ? \App\Nova\UgcPoi::class : UgcPoi::class;
+    }
+
+    /**
+     * La Resource con cui si aprono le app assegnate all'utente. Vedi `ugcPoiResource()`:
+     * stessa ragione, il package non può nominare una classe che in uno shard può non esistere.
+     *
+     * @return class-string
+     */
+    protected static function appResource(): string
+    {
+        return class_exists(\App\Nova\App::class) ? \App\Nova\App::class : App::class;
     }
 
     /**

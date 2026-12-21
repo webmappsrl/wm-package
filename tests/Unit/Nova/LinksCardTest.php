@@ -43,4 +43,3 @@ it('ApiLinksCard serializza i link ricevuti dal costruttore e da addLink', funct
 
     expect(array_column($card->jsonSerialize()['links'], 'label'))->toBe(['uno', 'due']);
 });
-

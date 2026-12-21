@@ -3,9 +3,9 @@
 namespace Tests\Unit\Imports;
 
 use Maatwebsite\Excel\Row;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Imports\AbstractExcelSpreadsheetImporter;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class AbstractExcelSpreadsheetImporterTest extends TestCase
 {

@@ -3,9 +3,9 @@
 namespace Tests\Unit\Observers;
 
 use Illuminate\Database\Query\Expression;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Observers\UgcObserver;
-use PHPUnit\Framework\Attributes\Test;
 
 class UgcObserverTest extends AbstractUgcObserverTest
 {

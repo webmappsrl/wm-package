@@ -2,6 +2,7 @@
 
 namespace Wm\WmPackage\Tests\Feature;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Wm\WmPackage\Models\App;
@@ -47,7 +48,7 @@ class LayerGetFeatureCollectionMapEcPoisTest extends TestCase
         $app = App::factory()->createQuietly();
         $poi = EcPoi::factory()->createQuietly(['app_id' => $app->id]);
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
 
         DB::table('ec_pois')->where('id', $poi->id)->update(['geometry' => null]);
     }

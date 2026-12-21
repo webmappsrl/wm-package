@@ -2,13 +2,16 @@
 
 namespace Wm\WmPackage;
 
+use App\Models\User;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Routing\ResponseFactory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Laravel\Nova\Menu\MenuGroup;
@@ -210,6 +213,31 @@ class WmPackageServiceProvider extends PackageServiceProvider
         //     return $t;
         // });
         Gate::policy(AppModel::class, AppPolicy::class);
+
+        // Senza una policy registrata Nova autorizza chiunque: la scheda utente era aperta a
+        // tutti quelli che entravano in Nova (oc:9158). Si registra il modello del package e
+        // quello dello shard, se ne ha uno proprio, come già si fa per il Catasto qui sotto.
+        Gate::policy(Models\User::class, Policies\UserPolicy::class);
+        if (class_exists(User::class) && User::class !== Models\User::class) {
+            Gate::policy(User::class, Policies\UserPolicy::class);
+        }
+
+        // Layer e feature collection sono la struttura dell'app, non il suo contenuto: le
+        // governa chi la possiede, con `manage-layers` e `manage-feature-collections`
+        // (oc:9158). Senza queste due righe Nova le apriva a chiunque entrasse in Nova, perché
+        // nessuna policy era registrata.
+        Gate::policy(Models\Layer::class, Policies\LayerPolicy::class);
+        Gate::policy(Models\FeatureCollection::class, Policies\FeatureCollectionPolicy::class);
+
+        // Le tassonomie classificano i contenuti di tutto lo shard, e le apre `view-taxonomies`
+        // (oc:9158). Anche per queste nessuna policy era registrata, benché esistessero.
+        Gate::policy(Models\TaxonomyActivity::class, Policies\TaxonomyActivityPolicy::class);
+        Gate::policy(Models\TaxonomyPoiType::class, Policies\TaxonomyPoiTypePolicy::class);
+        Gate::policy(Models\TaxonomyTheme::class, Policies\TaxonomyThemePolicy::class);
+        Gate::policy(Models\TaxonomyWhere::class, Policies\TaxonomyWherePolicy::class);
+        Gate::policy(Models\TaxonomyTarget::class, Policies\TaxonomyTargetPolicy::class);
+        Gate::policy(Models\TaxonomyWhen::class, Policies\TaxonomyWhenPolicy::class);
+        Gate::policy(Models\TaxonomyTerm::class, Policies\TaxonomyTermPolicy::class);
 
         // Catasto Sentieri (oc:8700): le policy si registrano sempre, anche a
         // dominio spento. Il flag si legge a runtime, e a dominio spento le
@@ -651,6 +679,35 @@ class WmPackageServiceProvider extends PackageServiceProvider
             // (oc:9080).
             'App\Models\TaxonomyActivity' => Models\TaxonomyActivity::class,
         ]);
+
+        // I modelli che possono fare da ambito di un'assegnazione (oc:9158). Il package dichiara
+        // l'App; uno shard aggiunge i propri dal suo service provider — forestas l'Ente. Il tipo
+        // si ricava da getMorphClass(), quindi coincide con l'alias della morphMap qui sopra.
+        Support\AssignableRegistry::register(AppModel::class, [Models\Assignment::ROLE_EDITOR]);
+
+        // Cancellato un ambito, le sue assegnazioni se ne vanno con lui. `assignables` non ha
+        // una foreign key sul lato ambito — non potrebbe averla, i modelli-ambito non stanno
+        // tutti nel package — quindi la pulizia è qui.
+        //
+        // Un listener del provider e non un hook nel boot del modello: gli hook registrati al
+        // boot si perdono quando l'applicazione ricrea il dispatcher degli eventi, e la pulizia
+        // non avveniva affatto sotto test. Qui il listener si registra a ogni avvio.
+        Event::listen('eloquent.deleted: *', function (string $event, array $models) {
+            foreach ($models as $model) {
+                if (! $model instanceof Model) {
+                    continue;
+                }
+
+                if (! Support\AssignableRegistry::isRegistered($model->getMorphClass())) {
+                    continue;
+                }
+
+                Models\Assignment::query()
+                    ->where('assignable_type', $model->getMorphClass())
+                    ->where('assignable_id', $model->getKey())
+                    ->delete();
+            }
+        });
 
         // #######
         // ####### CONFIGURATIONS OVERRIDE
