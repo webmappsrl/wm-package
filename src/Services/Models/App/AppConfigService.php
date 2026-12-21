@@ -418,7 +418,10 @@ class AppConfigService extends AppBaseService
 
     private function collect_taxonomies_from_tracks(Collection $all_taxonomies, $taxonomy_relation)
     {
-        $ec_tracks = EcTrack::where('user_id', $this->app->user_id)->get();
+        // I filtri del config seguono i contenuti dell'app, non il loro autore (oc:9158):
+        // con gli utenti nominali una tassonomia può arrivare da una traccia creata da un
+        // tecnico, e cercarla per owner la lascerebbe fuori dai filtri.
+        $ec_tracks = EcTrack::where('app_id', $this->app->id)->get();
 
         foreach ($ec_tracks as $track) {
             if (! method_exists($track, $taxonomy_relation)) {

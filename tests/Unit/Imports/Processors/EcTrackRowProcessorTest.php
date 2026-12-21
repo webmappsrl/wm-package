@@ -3,9 +3,9 @@
 namespace Tests\Unit\Imports\Processors;
 
 use Illuminate\Database\Eloquent\Model;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Imports\Processors\EcTrackRowProcessor;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 class EcTrackRowProcessorTest extends TestCase
 {

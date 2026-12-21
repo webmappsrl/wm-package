@@ -179,7 +179,9 @@ it('non-super-admin cannot modify permissions via fillUsing', function () use ($
     expect($targetUser->hasDirectPermission('validate pois'))->toBeFalse();
 });
 
-it('super-admin can assign permissions via fillUsing', function () use ($makePermissionField) {
+it('nemmeno un super-admin assegna permessi diretti dal campo', function () use ($makePermissionField) {
+    // I permessi si danno solo tramite i ruoli (oc:9158): il campo è in sola lettura e non
+    // scrive più niente, nemmeno per chi prima poteva. Era l'ultima strada aperta.
     $superAdmin = User::factory()->create(['email' => 'superadmin@test.com']);
     $superAdmin->assignRole('Administrator');
 
@@ -195,7 +197,7 @@ it('super-admin can assign permissions via fillUsing', function () use ($makePer
     $field->fill($request, $targetUser);
     $targetUser->refresh();
 
-    expect($targetUser->hasDirectPermission('manage roles and permissions'))->toBeTrue();
+    expect($targetUser->hasDirectPermission('manage roles and permissions'))->toBeFalse();
 });
 
 it('super-admin cannot remove their own existing direct permissions', function () use ($makePermissionField) {

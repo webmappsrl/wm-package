@@ -6,9 +6,9 @@ use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\Tests\TestCase;
-use PHPUnit\Framework\Attributes\Test;
 
 // Il toggle dei deep link resta spento: acceso, scriverebbe sul registro SFTP condiviso.
 class AppOpenQrCodeTest extends TestCase

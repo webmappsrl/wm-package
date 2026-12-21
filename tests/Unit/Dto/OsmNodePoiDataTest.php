@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Wm\WmPackage\Dto\OsmEcPoiPropertiesData;
 use Wm\WmPackage\Dto\OsmNodePoiData;
 
-
 it('prefers information=guidepost over tourism=information for taxonomy key', function () {
     $dto = OsmNodePoiData::fromOsmNode(
         73_057_667_56,

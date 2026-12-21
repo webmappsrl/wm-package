@@ -1,0 +1,175 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Assegnazioni, ruolo `EcEditor` e permessi che reggono i due (oc:9158).
+     *
+     * Sta tutto in un file perché è un cambiamento solo e va applicato tutto o niente: un ruolo
+     * senza i suoi permessi non fa nulla, e i permessi nuovi senza i ruoli che già facevano quel
+     * lavoro **toglierebbero** l'accesso a utenti che oggi ce l'hanno su ogni shard.
+     */
+    public function up(): void
+    {
+        $this->createAssignablesTable();
+        $this->seedRolesAndPermissions();
+
+        // Senza questo i permessi appena scritti non si vedono fino allo svuotamento successivo:
+        // spatie li tiene in cache, e qui si scrive direttamente in tabella.
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    /**
+     * Le assegnazioni di un utente a un ambito, con un ruolo.
+     *
+     * L'ambito è polimorfico perché i modelli che possono farne da ambito non stanno tutti qui:
+     * `App` è del package, altri vivono negli shard. Per lo stesso motivo non c'è una foreign key
+     * sul lato ambito — la vincolerebbe ai soli modelli noti a questa migrazione. Le righe orfane
+     * le evita il trait di pulizia montato su ogni modello registrato come ambito, non il
+     * database.
+     *
+     * L'owner NON si scrive qui: resta `apps.user_id`. Sono due cose diverse — l'owner è uno solo
+     * e questa tabella non sa esprimere «uno solo per ambito».
+     */
+    private function createAssignablesTable(): void
+    {
+        if (Schema::hasTable('assignables')) {
+            return;
+        }
+
+        Schema::create('assignables', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->morphs('assignable');
+
+            // Il ruolo sul legame: una stringa di questa tabella, non un ruolo di
+            // spatie/laravel-permission, con cui non si somma e non si confronta.
+            $table->string('role');
+
+            // A differenza degli altri pivot qui i timestamps servono: un'assegnazione è un
+            // diritto dato a una persona, e da quando vale fa parte della tracciabilità che
+            // questo ticket chiede.
+            $table->timestamps();
+
+            // Il ruolo resta FUORI dalla chiave, al contrario di `enteables`: lì un ente può
+            // essere insieme gestore e manutentore dello stesso sentiero, perché sono fatti
+            // distinti; qui il ruolo è un livello di potere, e due righe per la stessa coppia
+            // aprirebbero la domanda su quale vince. Allargare la chiave dopo è indolore,
+            // restringerla no.
+            $table->unique(['user_id', 'assignable_type', 'assignable_id'], 'assignables_unique');
+        });
+    }
+
+    /**
+     * Il ruolo nuovo e i permessi, con i ruoli che li ricevono.
+     *
+     * - `EcEditor` è chi lavora sui contenuti EC degli ambiti a cui è assegnato. Sta nel package
+     *   perché il caso è di ogni shard; il mestiere che quelle persone hanno presso il cliente —
+     *   su forestas i sette sportelli del sentiero — resta fuori dal nome. Quello che serve in
+     *   più si aggiunge con un altro ruolo: i ruoli si sommano, e i permessi con loro.
+     * - `manage-ec-content` dice **cosa** un utente può toccare — i contenuti EC — mentre
+     *   l'assegnazione dice **dove**. Va anche ad `Administrator`, `Editor` e `Validator`, che
+     *   sugli EC lavoravano prima che il permesso esistesse: senza di loro qui, al deploy ogni
+     *   shard perderebbe l'accesso ai contenuti.
+     * - `access-nova` esiste già ovunque: qui lo prende il solo `EcEditor`, che in Nova entra per
+     *   il gate degli shard ma per il sistema dei permessi non ci stava — fra le altre cose non
+     *   era impersonabile, perché `User::canBeImpersonated()` richiede quel permesso.
+     * - `access-trail-registry` porta il Catasto dai ruoli a un permesso, assegnato ai due ruoli
+     *   che lo aprivano prima: nessuno guadagna o perde l'accesso. Gira anche dove il dominio è
+     *   spento — un permesso in più non apre niente.
+     * - `view-action-log` apre il log delle modifiche di Nova, che fino a ieri non si leggeva
+     *   affatto. Lo prendono l'`Administrator` e l'`Editor`, che su ogni shard è chi possiede
+     *   l'app e i suoi contenuti; non chi ci lavora senza possederli.
+     * - `manage-ec-tracks` e `manage-ec-pois` sono i contenuti dell'app, e vanno a chi li
+     *   lavorava già più all'`EcEditor`, che nasce per quello. `manage-layers` e
+     *   `manage-feature-collections` sono invece la sua struttura — un layer decide quali
+     *   contenuti l'app mostra — e restano ai due ruoli che l'app la possiedono. Quattro
+     *   permessi e non due perché un ruolo che ne vuole solo metà esiste già: l'`EcEditor`.
+     *   Tutti e quattro valgono comunque solo sulle app proprie: lo dice `User::canEditApp()`.
+     * - `view-taxonomies` apre le classificazioni, che non hanno un'app: valgono per
+     *   l'intero shard, quindi non le tocca chi lavora sui contenuti di una sola app.
+     * - i quattro `*_user` servono alla `UserPolicy` per operare sulla scheda di un altro utente.
+     */
+    private function seedRolesAndPermissions(): void
+    {
+        // I due nomi larghi di una stesura precedente di questo stesso ticket: non sono mai
+        // arrivati in develop, quindi fuori da qui non esistono. Si tolgono perché su un DB di
+        // sviluppo restano, e un permesso che non governa più niente è peggio di uno mancante.
+        $staleIds = DB::table('permissions')
+            ->whereIn('name', ['manage-ec-content', 'manage-app-structure'])
+            ->pluck('id');
+
+        if ($staleIds->isNotEmpty()) {
+            DB::table('role_has_permissions')->whereIn('permission_id', $staleIds)->delete();
+            DB::table('model_has_permissions')->whereIn('permission_id', $staleIds)->delete();
+            DB::table('permissions')->whereIn('id', $staleIds)->delete();
+        }
+
+        DB::table('roles')->insertOrIgnore([
+            'name' => 'EcEditor',
+            'guard_name' => 'web',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $permissions = [
+            'manage-assignments' => ['Administrator'],
+            'view-action-log' => ['Administrator', 'Editor'],
+            'manage-layers' => ['Administrator', 'Editor'],
+            'manage-feature-collections' => ['Administrator', 'Editor'],
+            'view-taxonomies' => ['Administrator', 'Editor'],
+            'view_user' => ['Administrator'],
+            'create_user' => ['Administrator'],
+            'edit_user' => ['Administrator'],
+            'delete_user' => ['Administrator'],
+            'access-trail-registry' => ['Administrator', 'Editor'],
+            'manage-ec-tracks' => ['Administrator', 'Editor', 'Validator', 'EcEditor'],
+            'manage-ec-pois' => ['Administrator', 'Editor', 'Validator', 'EcEditor'],
+            'access-nova' => ['EcEditor'],
+        ];
+
+        foreach ($permissions as $permission => $roles) {
+            DB::table('permissions')->insertOrIgnore([
+                'name' => $permission,
+                'guard_name' => 'web',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $permissionId = DB::table('permissions')
+                ->where('name', $permission)
+                ->where('guard_name', 'web')
+                ->value('id');
+
+            $roleIds = DB::table('roles')
+                ->whereIn('name', $roles)
+                ->where('guard_name', 'web')
+                ->pluck('id');
+
+            foreach ($roleIds as $roleId) {
+                DB::table('role_has_permissions')->insertOrIgnore([
+                    'permission_id' => $permissionId,
+                    'role_id' => $roleId,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Torna indietro solo sulla tabella.
+     *
+     * Ruoli e permessi non si tolgono, come in `add_contributor_role` e nelle altre migrazioni
+     * che li creano: togliere un ruolo o un permesso già assegnato fa saltare i vincoli su
+     * `model_has_roles` e `role_has_permissions`, e cambierebbe il comportamento al rollback
+     * invece di riportarlo indietro.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('assignables');
+    }
+};

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Wm\WmPackage\Services\Osm\ImportReport;
 use Wm\WmPackage\Services\Osm\OsmImportReportPresenter;
 
-
 it('builds a success payload when there are no failures', function () {
     $report = new ImportReport(false);
     $report->addOutcome(['action' => 'created', 'osmid' => 1, 'ec_poi_id' => 10, 'taxonomy_identifier' => 'amenity-bench', 'taxonomy_created' => true]);

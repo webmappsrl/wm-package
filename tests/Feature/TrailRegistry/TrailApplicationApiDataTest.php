@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Wm\WmPackage\Models\App;
 use Wm\WmPackage\TrailRegistry\Models\TrailApplication;
+use Wm\WmPackage\TrailRegistry\Schema\ApplicationSchema;
 
 /**
  * I dati che arrivano dall'API, nella colonna `api_data` (oc:8960). Si
@@ -143,7 +144,7 @@ it('la factory completa produce liste di soggetti che lo schema accetta', functi
 
     $validator = Validator::make(
         (array) $application->api_data,
-        app(\Wm\WmPackage\TrailRegistry\Schema\ApplicationSchema::class)->rules()
+        app(ApplicationSchema::class)->rules()
     );
 
     // Gli altri campi restano segnaposto (`'valore'`): quello che questo test
