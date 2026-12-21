@@ -32,6 +32,7 @@ use Wm\WmPackage\Nova\Traits\DispatchesDemOnDetail;
 use Wm\WmPackage\Nova\Traits\HasConfigDetailPanel;
 use Wm\WmPackage\Nova\Traits\MultiLinestringResourceTrait;
 use Wm\WmPackage\Services\LayerMapWebComponentService;
+use Wm\WmPackage\Services\RolesAndPermissionsService;
 use Wm\WmPackage\TrailRegistry\Nova\Actions\UpdateWalkability;
 use Wm\WmPackage\TrailRegistry\Nova\Concerns\HasWalkabilityTab;
 
@@ -40,8 +41,6 @@ use Wm\WmPackage\TrailRegistry\Nova\Concerns\HasWalkabilityTab;
  *
  * @property \Wm\WmPackage\Models\EcTrack $resource
  */
-use Wm\WmPackage\Services\RolesAndPermissionsService;
-
 class EcTrack extends AbstractEcResource
 {
     /** Il permesso su cui la lista restringe le app (oc:9209). */
