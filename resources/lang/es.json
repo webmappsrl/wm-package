@@ -175,7 +175,6 @@
     "No items yet.": "Sin elementos.",
     "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Si queda vacío: se usa la imagen subida en la taxonomía elegida, y el elemento se queda sin imagen si esa taxonomía no tiene ninguna, como ocurre siempre con los tipos de POI, que no pueden tenerla. Si lo rellenas, gana esta URL.",
     "Details of the error": "Detalle del error",
-    "Close": "Cerrar",
     "Server error. Reference code: :code": "Error del servidor. Código de referencia: :code",
     "Server error (:status). Please try again shortly.": "Error del servidor (:status). Vuelve a intentarlo en unos momentos.",
     "No response from the server: check your connection and try again.": "Sin respuesta del servidor: comprueba la conexión y vuelve a intentarlo.",

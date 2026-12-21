@@ -118,6 +118,15 @@ Restano per il dev: 500 reale con `APP_DEBUG=false` e codice ritrovato in `stora
 reale su un'Action con campi, upload oltre il limite (413 reale), interfaccia in inglese, login
 sbagliato.
 
+### 2026-12-21 — Icona di chiusura al posto di «Chiudi»
+Il bottone azione di `toastedjs` accetta solo un testo, quindi il riquadro è costruito come HTML
+proprio dentro il toast: un'icona di errore a sinistra e un bottone con l'icona ✕ a destra, tutte e
+due SVG heroicons come quelle di Nova, con stili inline perché le classi Tailwind che Nova non usa
+vengono tolte dal purge. Il titolo resta in grassetto e le righe d'errore hanno un peso normale. Il
+bottone ha come `aria-label` la voce `Close` delle traduzioni di Nova, quindi il package non la
+aggiunge più: prima la registrava in `Nova::translations()` e traduceva anche i bottoni «Close» di
+Nova (`PreviewResourceModal`, `NotificationCenter`). Decide: il dev, dopo averlo visto nel browser.
+
 ## Follow-up
 
 - La notes di oc:8247 dice che il messaggio non si può personalizzare senza patchare il vendor:

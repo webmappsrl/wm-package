@@ -116,21 +116,41 @@ Nova.booting(() => {
         return lines;
     };
 
+    // Icone heroicons (outline), le stesse di Nova. Gli stili sono inline: una classe Tailwind
+    // che Nova non usa viene tolta dal purge del suo CSS e non avrebbe effetto.
+    const ERROR_ICON =
+        '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" ' +
+        'aria-hidden="true" style="width:1.25rem;height:1.25rem;flex-shrink:0;margin-top:1px">' +
+        '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>';
+    const CLOSE_ICON =
+        '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" ' +
+        'aria-hidden="true" style="width:1rem;height:1rem"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>';
+
     const showDetails = (lines) => {
         if (!lines.length) {
             return;
         }
 
-        const body = lines.map((line) => `<div>${escapeHtml(line)}</div>`).join('');
+        const body = lines
+            .map((line) => `<div style="font-weight:400;margin-top:0.25rem">${escapeHtml(line)}</div>`)
+            .join('');
 
-        Nova.$toasted.show(`<div><strong>${escapeHtml(translate('Details of the error'))}</strong>${body}</div>`, {
-            type: 'error',
-            duration: null,
-            action: {
-                text: translate('Close'),
-                onClick: (event, toast) => toast.goAway(0),
-            },
-        });
+        // `Close` è una voce delle traduzioni di Nova: serve solo a chi usa uno screen reader.
+        const html =
+            '<div style="display:flex;align-items:flex-start;gap:0.75rem;padding:0.5rem 0;max-width:32rem">' +
+            ERROR_ICON +
+            `<div style="flex:1;min-width:0"><div>${escapeHtml(translate('Details of the error'))}</div>${body}</div>` +
+            `<button type="button" data-wm-error-details-close aria-label="${escapeHtml(translate('Close'))}" ` +
+            'style="flex-shrink:0;padding:0.25rem;margin:-0.25rem -0.5rem 0 0;border-radius:0.25rem;opacity:0.7;cursor:pointer;color:inherit">' +
+            CLOSE_ICON +
+            '</button></div>';
+
+        const toast = Nova.$toasted.show(html, { type: 'error', duration: null });
+        const closeButton = toast && toast.el && toast.el.querySelector('[data-wm-error-details-close]');
+
+        if (closeButton) {
+            closeButton.addEventListener('click', () => toast.goAway(0));
+        }
     };
 
     const linesFor = async (error) => {

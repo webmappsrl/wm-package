@@ -15,7 +15,6 @@ class ErrorDetails
 {
     public const KEYS = [
         'Details of the error',
-        'Close',
         'Server error. Reference code: :code',
         'Server error (:status). Please try again shortly.',
         'No response from the server: check your connection and try again.',
