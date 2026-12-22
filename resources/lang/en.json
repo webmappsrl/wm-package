@@ -753,5 +753,6 @@
     "Too many requests: wait a moment and try again.": "Too many requests: wait a moment and try again.",
     "The request failed (:status).": "The request failed (:status).",
     "…and :count more": "…and :count more",
-    "block :position": "block :position"
+    "block :position": "block :position",
+    "The :field field is required in at least one language.": "The :field field is required in at least one language."
 }

@@ -82,6 +82,7 @@
       <exclude>tests/Feature/Nova/LayerConfigDetailPreviewLanguageSwitchTest.php</exclude>
       <exclude>tests/Feature/Nova/LayerLogoFieldValidationTest.php</exclude>
       <exclude>tests/Feature/Nova/PackageResourceSaveTest.php</exclude>
+      <exclude>tests/Feature/Nova/RequiredFieldsValidationTest.php</exclude>
       <exclude>tests/Feature/Nova/UserAvatarFieldTest.php</exclude>
       <exclude>tests/Feature/Observers/AppObserverPoiSearchablesTest.php</exclude>
       <exclude>tests/Feature/OptionalDomainRegistrationTest.php</exclude>
@@ -191,6 +192,7 @@
       <file>tests/Feature/Nova/LayerConfigDetailPreviewLanguageSwitchTest.php</file>
       <file>tests/Feature/Nova/LayerLogoFieldValidationTest.php</file>
       <file>tests/Feature/Nova/PackageResourceSaveTest.php</file>
+      <file>tests/Feature/Nova/RequiredFieldsValidationTest.php</file>
       <file>tests/Feature/Nova/UserAvatarFieldTest.php</file>
       <file>tests/Feature/Observers/AppObserverPoiSearchablesTest.php</file>
       <file>tests/Feature/OptionalDomainRegistrationTest.php</file>

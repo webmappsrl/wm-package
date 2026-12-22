@@ -182,5 +182,6 @@
     "Too many requests: wait a moment and try again.": "Zu viele Anfragen: Warten Sie einen Moment und versuchen Sie es erneut.",
     "The request failed (:status).": "Die Anfrage ist fehlgeschlagen (:status).",
     "…and :count more": "…und :count weitere",
-    "block :position": "Block :position"
+    "block :position": "Block :position",
+    "The :field field is required in at least one language.": "Das Feld :field ist in mindestens einer Sprache erforderlich."
 }

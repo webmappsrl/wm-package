@@ -1258,6 +1258,8 @@ class App extends Resource
             Text::make(__('Name'), 'name')
                 ->sortable()
                 ->required()
+                // Senza la regola un nome vuoto arriva al NOT NULL di apps.name: 500 (oc:9181).
+                ->rules('required')
                 ->help(__('App name on the stores (App Store and Playstore).')),
             Text::make(__('Sku'), 'sku')
                 ->required()
