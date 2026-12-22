@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Nova\Exceptions\NovaExceptionHandler;
 use Laravel\Nova\Menu\MenuGroup;
 use Laravel\Nova\Menu\MenuItem;
 use Laravel\Nova\Menu\MenuSection;
@@ -56,6 +57,7 @@ use Wm\WmPackage\Jobs\Import\ImportUgcMediaJob;
 use Wm\WmPackage\Models\App as AppModel;
 use Wm\WmPackage\Nova\Cards\ApiLinksCard\CardServiceProvider;
 use Wm\WmPackage\Nova\Cards\LayerAnalytics\CardServiceProvider as LayerAnalyticsCardServiceProvider;
+use Wm\WmPackage\Nova\ErrorDetails;
 use Wm\WmPackage\Nova\Fields\IconSelect\FieldServiceProvider;
 use Wm\WmPackage\Policies\AppPolicy;
 use Wm\WmPackage\Providers\EventServiceProvider;
@@ -88,6 +90,17 @@ class WmPackageServiceProvider extends PackageServiceProvider
             Exceptions\Handler::class,
 
         );
+
+        // A ogni ServingNova Nova rilega l'handler al proprio NovaExceptionHandler: qui lo si
+        // sostituisce con la sottoclasse del package, che aggiunge il codice di riferimento ai
+        // 500 di nova-api (oc:9181). Un extender sopravvive al bind() di Nova e non dipende
+        // dall'ordine in cui i provider registrano i listener di ServingNova.
+        $this->app->extend(ExceptionHandler::class, function ($handler, $app) {
+            return $handler instanceof NovaExceptionHandler
+                && ! $handler instanceof Exceptions\NovaHandler
+                ? $app->make(Exceptions\NovaHandler::class)
+                : $handler;
+        });
 
         parent::register();
 
@@ -160,6 +173,9 @@ class WmPackageServiceProvider extends PackageServiceProvider
             Nova::style('wm-nova-dropzone', __DIR__.'/../resources/css/nova-dropzone.css');
             Nova::script('wm-nova-overrides', __DIR__.'/../resources/js/nova.js');
             Nova::script('wm-geohub-where-selection', __DIR__.'/../resources/js/geohub-where-selection.js');
+            // Dettaglio degli errori nei salvataggi e nelle Action, con i suoi testi (oc:9181)
+            Nova::script('wm-nova-error-details', __DIR__.'/../resources/js/nova-error-details.js');
+            Nova::translations(ErrorDetails::translations());
             $this->addWmpackageToolsMenuItem();
         });
 

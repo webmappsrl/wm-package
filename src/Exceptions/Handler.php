@@ -7,6 +7,8 @@ use Throwable;
 
 class Handler extends ExceptionHandler
 {
+    use ReferencesNovaServerErrors;
+
     public function register(): void
     {
         parent::register();
@@ -16,6 +18,11 @@ class Handler extends ExceptionHandler
                 app('sentry')->captureException($e);
             }
         });
+    }
+
+    public function render($request, Throwable $e)
+    {
+        return $this->withErrorReference($request, $e, parent::render($request, $e));
     }
 
     private function isWmPackageException(Throwable $exception)

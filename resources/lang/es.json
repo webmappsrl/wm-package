@@ -173,5 +173,14 @@
     "Used in the taxonomy carousels of the app home when an item has no Image URL. One image only: a new upload replaces the current one.": "Se usa en los carruseles de taxonomías de la home de la app cuando un elemento no tiene Image URL. Una sola imagen: al subir otra sustituye la actual.",
     "Preview": "Vista previa",
     "No items yet.": "Sin elementos.",
-    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Si queda vacío: se usa la imagen subida en la taxonomía elegida, y el elemento se queda sin imagen si esa taxonomía no tiene ninguna, como ocurre siempre con los tipos de POI, que no pueden tenerla. Si lo rellenas, gana esta URL."
+    "If left empty: the image uploaded on the selected taxonomy is used, and the item stays without an image when that taxonomy has none — as always happens for POI types, which cannot have one. If filled in, this URL is used.": "Si queda vacío: se usa la imagen subida en la taxonomía elegida, y el elemento se queda sin imagen si esa taxonomía no tiene ninguna, como ocurre siempre con los tipos de POI, que no pueden tenerla. Si lo rellenas, gana esta URL.",
+    "Details of the error": "Detalle del error",
+    "Server error. Reference code: :code": "Error del servidor. Código de referencia: :code",
+    "Server error (:status). Please try again shortly.": "Error del servidor (:status). Vuelve a intentarlo en unos momentos.",
+    "No response from the server: check your connection and try again.": "Sin respuesta del servidor: comprueba la conexión y vuelve a intentarlo.",
+    "The uploaded file is too large.": "El archivo subido es demasiado grande.",
+    "Too many requests: wait a moment and try again.": "Demasiadas solicitudes: espera un momento y vuelve a intentarlo.",
+    "The request failed (:status).": "La solicitud ha fallado (:status).",
+    "…and :count more": "…y :count más",
+    "block :position": "bloque :position"
 }

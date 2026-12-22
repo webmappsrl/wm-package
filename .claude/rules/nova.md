@@ -2,11 +2,13 @@
 paths:
   - "src/Nova/**"
   - "src/TrailRegistry/Nova/**"
+  - "src/Exceptions/**"
 ---
 
 # Trappole: Nova
 
-Si applica quando tocchi Resource, campi, action o card Nova del package.
+Si applica quando tocchi Resource, campi, action o card Nova del package, o i suoi handler di
+eccezioni.
 
 - Sui campi Media si usa **sempre `->singleMediaRules()`, mai `->rules()`**: quest'ultimo valida
   l'intero array della collection e blocca **ogni** salvataggio del form, anche senza toccare il
@@ -25,8 +27,14 @@ Si applica quando tocchi Resource, campi, action o card Nova del package.
   effetto**: si usano solo classi verificate nel CSS di Nova, o CSS scoped (oc:7546).
 - `<Teleport to="body">` è obbligatorio per un modale dentro i tab di Nova, altrimenti è
   disallineato (oc:7546).
-- Il toast 422 di Nova mostra sempre una stringa fissa: un messaggio di validazione custom non è
-  mostrabile senza patchare il vendor (oc:8247).
+- Il toast di Nova su un salvataggio o un'Action falliti è una stringa fissa e non si cambia senza
+  patchare il vendor (oc:8247); i messaggi del server li mostra accanto il riquadro del package,
+  che avvolge `Nova.request` — vedi
+  [docs/knowledge/9181-dettaglio-degli-errori-di-nova.md](../../docs/knowledge/9181-dettaglio-degli-errori-di-nova.md) (oc:9181).
+- **Sulle rotte `nova-api` le eccezioni non passano dall'handler legato nel `register()` del
+  package**: a ogni `ServingNova` Nova rilega `ExceptionHandler` a `NovaExceptionHandler`. Una
+  logica che deve valere lì va anche in `Exceptions\NovaHandler`, che il package mette al posto di
+  quello di Nova con un `extend()` (oc:9181).
 - I link costruiti a mano in un field usano `Nova::path()`: un path hardcoded perde il prefisso
   `/nova` (oc:8089).
 - **Il package registra una sola policy** (`App`). Un consumer che monta la Resource `EcTrack`
