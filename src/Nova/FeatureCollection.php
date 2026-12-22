@@ -59,6 +59,8 @@ class FeatureCollection extends Resource
                         'external' => 'External URL',
                     ])
                     ->required()
+                    // Senza la regola una modalità vuota arriva al NOT NULL: 500 (oc:9181).
+                    ->rules('required')
                     ->displayUsingLabels(),
 
                 BelongsToMany::make(__('Layers'), 'layers', Layer::class)

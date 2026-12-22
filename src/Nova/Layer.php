@@ -33,6 +33,7 @@ use Wm\WmPackage\Nova\Fields\PropertiesPanel;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Nova\Traits\HasConfigDetailPanel;
 use Wm\WmPackage\Nova\Traits\MultiPolygonResourceTrait;
+use Wm\WmPackage\Rules\AtLeastOneTranslation;
 use Wm\WmPackage\Services\LayerMapWebComponentService;
 use Wm\WmPackage\Services\PostHog\AnalyticsService;
 
@@ -165,7 +166,14 @@ class Layer extends AbstractGeometryResource
                 );
             })->onlyOnIndex(),
             NovaTabTranslatable::make([
-                Text::make(__('Name'), 'name')->required(),
+                // required() disegna solo l'asterisco: senza la regola il layer si salvava senza
+                // nome in nessuna lingua (oc:9181). Basta una lingua qualunque.
+                Text::make(__('Name'), 'name')
+                    ->required()
+                    // In un array: rules() di Nova riconosce solo ValidationRule e InvokableRule
+                    // come regola singola, e un oggetto Rule passato da solo diventerebbe le sue
+                    // proprietà («name», «Name») lette come nomi di regola.
+                    ->rules([new AtLeastOneTranslation('name', __('Name'))]),
             ]),
             Number::make(__('Rank'), 'rank', function () {
                 if (is_array($this->properties) && isset($this->properties['rank'])) {

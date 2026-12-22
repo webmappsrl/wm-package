@@ -71,6 +71,8 @@ problema. Per questo il lavoro sta nel package, dove vale per tutte le Resource 
   - Verifica: a mano — dev e Claude, 2026-12-21: il riquadro resta dopo che il toast di Nova sparisce, e si chiude solo con un clic sull'icona ✕
 - <a id="r10"></a>**R10** — Sulle stesse richieste di [R1](#r1) e [R2](#r2), gli status non coperti da [R1](#r1)–[R3](#r3) e non già gestiti da Nova (401, 403, 409, 419) mostrano una frase leggibile con lo status; il 413 ha una frase dedicata («il file caricato è troppo grande»).
   - Verifica: a mano — Claude, 2026-12-21: 413, 429, 504 e 400 simulati in Nova con un adapter axios finto, ciascuno con la sua frase; 409 senza riquadro
+- <a id="r11"></a>**R11** — Un campo che Nova mostra come obbligatorio, e che il database non accetta vuoto, è validato dal server: lasciato vuoto dà un 422 con il suo messaggio e non un 500. La geometria di EcTrack ed EcPoi è obbligatoria in creazione; il nome dell'App e il `mode` della FeatureCollection sempre; il nome del Layer in almeno una lingua.
+  - Verifica: [RequiredFieldsValidationTest.php](../../../tests/Feature/Nova/RequiredFieldsValidationTest.php) › `asks for the geometry when creating an ec track without it`
 
 ## Rischi
 
@@ -110,11 +112,17 @@ Tutti in `wm-package`:
 - `src/Exceptions/Handler.php` — usa il trait
 - `src/Exceptions/NovaHandler.php` — handler di Nova con il trait
 - `src/Nova/ErrorDetails.php` — chiavi dei testi passate a Nova
+- `src/Nova/Traits/MultiLinestringResourceTrait.php`, `src/Nova/Traits/PointResourceTrait.php`,
+  `src/Nova/App.php`, `src/Nova/FeatureCollection.php`, `src/Nova/Layer.php` — regole sui campi
+  obbligatori
+- `src/Rules/AtLeastOneTranslation.php` — campo traducibile valorizzato in almeno una lingua
 - `src/WmPackageServiceProvider.php` — script, traduzioni per Nova, sostituzione dell'handler di
   Nova
 - `resources/lang/{it,en,fr,es,de}.json` — testi nuovi
 - `tests/Feature/Nova/NovaServerErrorReferenceTest.php`,
-  `tests/Feature/Nova/NovaErrorDetailsTranslationsTest.php`
+  `tests/Feature/Nova/NovaErrorDetailsTranslationsTest.php`,
+  `tests/Feature/Nova/RequiredFieldsValidationTest.php` (con il suo `<exclude>` in
+  `phpunit.xml.dist`)
 - `docs/features/9181-update-traccia-specificare-info-mancanti/` — overview, piano, note
 
 In forestas solo il bump del puntatore di `wm-package`.

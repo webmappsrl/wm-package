@@ -26,6 +26,22 @@
 - **Testo nuovo:**
   > Sulle stesse richieste di [R1](overview.md#r1) e [R2](overview.md#r2), gli status non coperti da [R1](overview.md#r1)–[R3](overview.md#r3) e non già gestiti da Nova (401, 403, 409, 419) mostrano una frase leggibile con lo status; il 413 ha una frase dedicata («il file caricato è troppo grande»).
 
+### 2026-12-22 — I campi che Nova mostra come obbligatori sono validati dal server
+- **Requisito:** [R11](overview.md#r11)
+- **Effetto:** aggiunto
+- **Decide:** dev, dopo aver visto un 500 creando una traccia senza geometria
+- **Perché:** `->required()` di Nova disegna solo l'asterisco e non aggiunge nessuna regola. Un
+  test sul DB di test ha confermato cinque casi: EcTrack ed EcPoi creati senza geometria, App
+  aggiornata senza nome e FeatureCollection creata senza `mode` danno 500 (NOT NULL); un Layer
+  creato senza nome si salva (201). Il riquadro di [R1](overview.md#r1) non può dire cosa manca
+  se il server non lo valida.
+- **Scartato:** `->rules('required')` sulla geometria, che bloccherebbe ogni update che non tocca
+  la mappa; il nome del Layer obbligatorio in una lingua fissa o nella lingua di ripiego dello
+  shard, che dove `APP_FALLBACK_LOCALE` manca vale `en` e bloccherebbe gli update dei layer scritti
+  solo in italiano.
+- **Testo nuovo:**
+  > Un campo che Nova mostra come obbligatorio, e che il database non accetta vuoto, è validato dal server: lasciato vuoto dà un 422 con il suo messaggio e non un 500. La geometria di EcTrack ed EcPoi è obbligatoria in creazione; il nome dell'App e il `mode` della FeatureCollection sempre; il nome del Layer in almeno una lingua.
+
 ## Divergenze dal piano, task per task
 
 ### Task 1: codice di riferimento sui 500 di Nova
@@ -156,3 +172,5 @@ Nova (`PreviewResourceModal`, `NotificationCenter`). Decide: il dev, dopo averlo
 - Nessun test automatico copre lo script: un aggiornamento di Nova che cambia `Nova.request` o le
   forme di chiamata di form e Action lo spegnerebbe in silenzio. La prova a mano da rifare è
   nella pagina di conoscenza.
+- `->required()` senza regola potrebbe esserci in Resource degli shard: in forestas `app/Nova` non
+  ce ne sono (verificato il 2026-12-22), negli altri shard non è stato controllato.
