@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
+use Wm\WmPackage\Models\User;
 use Wm\WmPackage\Jobs\BuildAppPoisGeojsonJob;
 use Wm\WmPackage\Jobs\TaxonomyWhere\SyncTaxonomyWhereJob;
 use Wm\WmPackage\Jobs\UpdateAppConfigHomeLayerIdsJob;
@@ -267,6 +268,16 @@ class ImportAppJob extends BaseImportJob
 
     protected function processDependencies(array $data, Model $model): void
     {
+        // L'owner dell'app importata può lavorare sui suoi contenuti (oc:9209). Qui e non in
+        // checkUserExistence(): il ruolo vale per un'app, e prima di questo punto l'app non
+        // esisteva ancora, quindi non c'era nessuna app da nominare.
+        $ownerId = $model->getAttribute('user_id');
+        $owner = $ownerId ? User::find($ownerId) : null;
+
+        if ($owner) {
+            $this->geohubImportService->assignEditorRole($owner, (int) $model->getKey());
+        }
+
         $this->syncTiles($model, $this->parseGeohubTiles($data['tiles'] ?? null));
 
         // Get the list of allowed dependencies from configuration or job data

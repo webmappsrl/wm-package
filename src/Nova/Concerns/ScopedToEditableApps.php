@@ -30,11 +30,26 @@ trait ScopedToEditableApps
         if ($user && ! $user->hasRole('Administrator')) {
             $table = $query->getModel()->getTable();
             if (Schema::hasColumn($table, 'app_id')) {
-                // Owner e assegnato insieme, senza che l'utente scelga un contesto.
-                return $query->whereIn('app_id', $user->editableAppIds());
+                // Le app in cui quell'utente ha **questo** permesso, più quelle di cui è
+                // owner. Senza il permesso nella domanda, chiunque abbia un ruolo qualsiasi
+                // vedrebbe tutto: un `Sus` compreso (oc:9209).
+                return $query->whereIn('app_id', $user->editableAppIds(static::editPermission()));
             }
         }
 
         return $query;
+    }
+
+    /**
+     * Il permesso che questa Resource richiede sui propri contenuti.
+     *
+     * Non si ricava dal modello: la corrispondenza fra una Resource e il suo permesso è una
+     * scelta, e le Resource che montano questo trait la dichiarano. Una che non lo fa si
+     * ferma qui, invece di non filtrare niente senza dirlo.
+     */
+    public static function editPermission(): string
+    {
+        throw new \LogicException(static::class.' usa ScopedToEditableApps ma non dichiara '
+            .'editPermission(): senza, la lista non saprebbe su quale permesso restringere.');
     }
 }

@@ -14,6 +14,7 @@ use ReflectionMethod;
 use Spatie\MediaLibrary\MediaLibraryServiceProvider;
 use Spatie\Permission\PermissionServiceProvider;
 use Tymon\JWTAuth\Providers\LaravelServiceProvider;
+use Wm\WmPackage\Models\App;
 use Wm\WmPackage\WmPackageServiceProvider;
 
 use function Orchestra\Testbench\artisan;
@@ -95,6 +96,33 @@ class TestCase extends Orchestra
         // `redis`: nei test Redis non c'e', e ogni EcTrack creata prende il
         // lock in createDataChain(). Uno store in memoria per test basta.
         $app['config']->set('cache.stores.redis.driver', 'array');
+
+        // Un ruolo vale su un'app (oc:9209): la suite gira con i teams accesi, come ogni
+        // shard. Spente, meta' dei test passerebbe senza dire niente sul modello vero.
+        $app['config']->set('permission.teams', true);
+        $app['config']->set('permission.column_names.team_foreign_key', 'app_id');
+    }
+
+    /**
+     * Due app, per i test che devono distinguere «su quest'app» da «su un'altra» (oc:9209).
+     *
+     * Con una sola app il modello sembra funzionare anche quando non funziona: un ruolo
+     * registrato sull'unica app risponde di si' a qualunque domanda, e la restrizione non
+     * viene mai messa alla prova.
+     *
+     * `createQuietly` tiene fuori gli observer: `AppObserver` accoda job a ogni creazione, e
+     * con `native_app_deep_link_enabled` scriverebbe sul registro SFTP condiviso, che e' un
+     * effetto fuori dalla suite e non si annulla. Il flag e' falso di default
+     * (`App::nativeAppDeepLinkEnabled()`), e qui non viene acceso.
+     *
+     * @return array{0: App, 1: App}
+     */
+    protected function twoApps(): array
+    {
+        return [
+            App::factory()->createQuietly(),
+            App::factory()->createQuietly(),
+        ];
     }
 
     protected function defineDatabaseMigrations()

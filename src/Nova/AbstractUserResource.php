@@ -15,7 +15,6 @@ use Laravel\Nova\Nova;
 use Vyuldashev\NovaPermission\PermissionBooleanGroup;
 use Vyuldashev\NovaPermission\RoleBooleanGroup;
 use Wm\WmPackage\Models\App as AppModel;
-use Wm\WmPackage\Models\Assignment;
 use Wm\WmPackage\Nova\Fields\UserAvatar;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
@@ -41,12 +40,12 @@ abstract class AbstractUserResource extends Resource
     ];
 
     /**
-     * Le app assegnate si mostrano nella lista: senza questo Nova le caricherebbe una query per
-     * riga (oc:9158).
+     * I permessi diretti arrivano con l'utente: la colonna che li mostra serve solo dove
+     * righe residue esistono, e senza questo le cercherebbe una query per riga (oc:9158).
      *
      * @var array
      */
-    public static $with = ['assignedApps', 'permissions'];
+    public static $with = ['permissions'];
 
     /**
      * Get the fields displayed by the resource.
@@ -103,8 +102,30 @@ abstract class AbstractUserResource extends Resource
                         $roles = $roles->merge(['Administrator'])->unique();
                     }
 
-                    $model->syncRoles($roles->toArray());
+                    // L'app su cui valgono i ruoli di contenuto (oc:9209). Dove lo shard ne ha
+                    // una sola il campo non c'è e `syncRoles` la deduce; dove sono più di una
+                    // arriva da qui, e senza di essa la scrittura si ferma invece di
+                    // scegliere al posto di chi sta assegnando.
+                    $appId = $request->filled('role_app') ? (int) $request->input('role_app') : null;
+
+                    $model->syncRoles($roles->toArray(), ...array_filter([$appId]));
                 }),
+
+            // Su quale app valgono i ruoli di contenuto appena spuntati (oc:9209).
+            //
+            // Compare solo dove le app sono più di una: dove ce n'è una sola non c'è niente da
+            // scegliere, e chiederlo sarebbe un passo in più per arrivare all'unica risposta
+            // possibile — è il difetto che questo ticket chiude, non uno da spostare altrove.
+            //
+            // Non vale per i ruoli che non restringono: `Administrator` ha ogni potere su ogni
+            // app, e far scegliere un'app prometterebbe un limite che nessun codice applica.
+            Select::make(__('App of the roles'), 'role_app')
+                ->options(fn () => AppModel::query()->orderBy('name')->pluck('name', 'id')->all())
+                ->displayUsingLabels()
+                ->help(__('The apps whose content the selected roles apply to. Roles that are not limited to an app ignore this.'))
+                ->onlyOnForms()
+                ->canSee(fn () => AppModel::query()->count() > 1)
+                ->fillUsing(fn () => null),
             // I permessi si danno con i ruoli, mai alla singola persona: è la regola del team, e
             // un permesso diretto sopravvive al ruolo che l'ha ispirato — resta addosso a chi lo
             // ha anche quando gli si cambia mestiere, e non si vede da nessuna parte se non qui
@@ -117,19 +138,11 @@ abstract class AbstractUserResource extends Resource
                 ->fillUsing(fn () => null),
 
             // Le stesse app, nella lista: un `MorphToMany` sull'index non c'è, e senza questa
-            // colonna per sapere chi è assegnato e chi no si aprono gli utenti uno per uno
-            // (oc:9158). Lo vede chi assegna, come il campo qui sotto da cui le righe si scrivono.
-            Text::make(__('Assigned apps'), fn () => $this->assignedApps->pluck('name')->implode(', ') ?: '—')
+            // La coppia ruolo-app, nella lista: dove un ruolo vale si vede da qui, senza
+            // aprire gli utenti uno per uno (oc:9209). Un ruolo che non restringe si mostra
+            // senza app, perché un'app non ce l'ha.
+            Text::make(__('Roles'), fn () => $this->rolesWithAppsLabel())
                 ->onlyOnIndex()
-                ->canSee(fn (NovaRequest $request) => $request->user()?->can(RolesAndPermissionsService::MANAGE_ASSIGNMENTS) ?? false),
-
-            MorphToMany::make(__('Assigned apps'), 'assignedApps', static::appResource())
-                ->fields(fn () => [
-                    Select::make(__('Role'), 'role')
-                        ->options([Assignment::ROLE_EDITOR => __('Editor')])
-                        ->default(Assignment::ROLE_EDITOR)
-                        ->rules('required'),
-                ])
                 ->canSee(fn (NovaRequest $request) => $request->user()?->can(RolesAndPermissionsService::MANAGE_ASSIGNMENTS) ?? false),
 
             HasMany::make(__('UGC POIs'), 'ugc_pois', static::ugcPoiResource())

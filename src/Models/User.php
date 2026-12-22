@@ -20,11 +20,13 @@ use Spatie\Image\Enums\Fit;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 use Wm\WmPackage\Nova\Filters\AppFilter;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
-use Wm\WmPackage\Support\AssignableRegistry;
+use Wm\WmPackage\Services\RolesPerAppBackfillService;
 use Wm\WmPackage\Traits\HasPackageFactory;
 
 /**
@@ -37,7 +39,18 @@ use Wm\WmPackage\Traits\HasPackageFactory;
  */
 class User extends Authenticatable implements HasMedia, JWTSubject
 {
-    use Favoriteability, HasApiTokens, HasPackageFactory, HasRoles, Impersonatable, InteractsWithMedia, Notifiable;
+    use Favoriteability, HasApiTokens, HasPackageFactory, Impersonatable, InteractsWithMedia, Notifiable;
+
+    // I quattro metodi di spatie che oc:9209 riscrive restano raggiungibili con un altro nome:
+    // gli override qui sotto decidono su quale app agire e poi chiamano questi.
+    use HasRoles {
+        roles as protected spatieRoles;
+        permissions as protected spatiePermissions;
+        assignRole as protected spatieAssignRole;
+        removeRole as protected spatieRemoveRole;
+        givePermissionTo as protected spatieGivePermissionTo;
+        revokePermissionTo as protected spatieRevokePermissionTo;
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -298,52 +311,362 @@ class User extends Authenticatable implements HasMedia, JWTSubject
         return $this->ownedAppIds()->contains($appId);
     }
 
+
+    /* ---------------------------------------------------------------------------------------
+     | Un ruolo vale su un'app (oc:9209)
+     |
+     | Tre regole, e la terza è quella che si dimentica:
+     |
+     | 1. Una domanda che non nomina un'app — `hasRole()`, `can()` — significa «su almeno
+     |    un'app». È il senso che quelle domande hanno sempre avuto: 78 controlli nel package
+     |    le fanno, e nessuno di loro vuole sapere di un'app in particolare.
+     | 2. Una domanda su un'app precisa la nomina, e passa da una query. Mai impostando il
+     |    contesto: Nova chiama le policy una volta per riga, e un contesto lasciato lì
+     |    condizionerebbe tutto quello che viene dopo nella stessa richiesta.
+     | 3. Una **scrittura** ha sempre un'app. Dove lo shard ne ha una sola si deduce; dove ne
+     |    ha molte va detta; se non c'è modo di saperla, si fallisce invece di indovinare.
+     --------------------------------------------------------------------------------------- */
+
     /**
-     * Le app a cui l'utente è assegnato (oc:9158).
+     * I ruoli: senza contesto, quelli di ogni app.
      *
-     * Non comprende quelle di cui è owner: quelle stanno in `apps()`, e le due convivono — le
-     * policy mettono in OR `ownsApp()` e l'assegnazione. Un ambito di un altro tipo ha la sua
-     * relazione sul proprio modello: Eloquent non sa esprimere «tutti gli ambiti di ogni tipo»
-     * in una relazione sola, e per la domanda che il codice fa davvero — «sono assegnato a
-     * questo record?» — c'è `isAssignedTo()`.
+     * Spatie filtra sempre per l'app corrente, e con nessuna app corrente non trova niente:
+     * fuori da una richiesta — comandi, job, test — ogni `can()` tornerebbe falso in silenzio.
+     * Qui invece nessun contesto vuol dire «non mi interessa l'app», e i ruoli sono tutti.
+     *
+     * `distinct()` perché chi ha lo stesso ruolo su due app lo prenderebbe due volte.
      */
-    public function assignedApps(): MorphToMany
+    public function roles(): MorphToMany
     {
-        return $this->morphedByMany(App::class, 'assignable', 'assignables')
-            ->using(Assignment::class)
-            ->withPivot('role')
-            ->withTimestamps();
+        if (getPermissionsTeamId() !== null) {
+            return $this->spatieRoles();
+        }
+
+        return $this->morphToMany(
+            config('permission.models.role'),
+            'model',
+            config('permission.table_names.model_has_roles'),
+            config('permission.column_names.model_morph_key'),
+            app(PermissionRegistrar::class)->pivotRole
+        )->distinct();
     }
 
     /**
-     * Risponde «questo utente è assegnato a questo record?», per qualunque modello registrato
-     * come ambito — anche uno che il package non conosce.
+     * I permessi diretti, con la stessa regola dei ruoli.
      *
-     * È il punto unico richiesto da R2: le policy chiamano questo, mai una query sulla tabella,
-     * così il confronto sul tipo resta in un posto solo e non diventa un letterale sparso.
+     * Non se ne scrivono più da oc:9158 — i permessi si danno con i ruoli — ma dove righe
+     * vecchie esistono devono restare visibili, altrimenti sparirebbero dalla scheda di Nova
+     * che serve proprio a toglierle.
      */
-    public function isAssignedTo(Model $model): bool
+    public function permissions(): MorphToMany
     {
-        if ($model->getKey() === null) {
+        if (getPermissionsTeamId() !== null) {
+            return $this->spatiePermissions();
+        }
+
+        return $this->morphToMany(
+            config('permission.models.permission'),
+            'model',
+            config('permission.table_names.model_has_permissions'),
+            config('permission.column_names.model_morph_key'),
+            app(PermissionRegistrar::class)->pivotPermission
+        )->distinct();
+    }
+
+    /**
+     * Un permesso dato direttamente a una persona, senza passare da un ruolo.
+     *
+     * Vale la stessa regola dei ruoli (oc:9209): un permesso sui contenuti vale per un'app, e
+     * `model_has_permissions` ha la stessa colonna obbligatoria. Senza questo, spatie
+     * scriverebbe il contesto corrente — nullo fuori da una richiesta — su una colonna che
+     * non ammette nulli.
+     *
+     * L'app si passa come ultimo argomento, come in `assignRole`.
+     */
+    public function givePermissionTo(...$permissions): static
+    {
+        $appId = null;
+        $last = end($permissions);
+
+        if (is_int($last)) {
+            $appId = (int) array_pop($permissions);
+        }
+
+        // `givePermissionTo` accetta sia più argomenti sia un array solo: come in `assignRole`,
+        // si appiattisce prima di guardare un permesso per volta.
+        foreach (collect($permissions)->flatten() as $permission) {
+            $this->withAppContext(
+                $this->appIdForPermission($permission, $appId),
+                fn () => $this->spatieGivePermissionTo($permission)
+            );
+        }
+
+        return $this;
+    }
+
+    /**
+     * Toglie un permesso diretto su tutte le app in cui è scritto.
+     *
+     * Come `removeRole`: si toglie quello che c'è, non quello che c'è nel contesto corrente,
+     * perché chi revoca un permesso vuole che la persona non ce l'abbia più da nessuna parte.
+     */
+    public function revokePermissionTo($permission): static
+    {
+        $permissionClass = app(PermissionRegistrar::class)->getPermissionClass();
+        $name = $permission instanceof \Spatie\Permission\Contracts\Permission
+            ? $permission->name
+            : (string) $permission;
+
+        $ids = $permissionClass::where('name', $name)->pluck('id');
+
+        DB::table(config('permission.table_names.model_has_permissions'))
+            ->where(config('permission.column_names.model_morph_key'), $this->getKey())
+            ->where('model_type', $this->getMorphClass())
+            ->whereIn(app(PermissionRegistrar::class)->pivotPermission, $ids)
+            ->delete();
+
+        $this->unsetRelation('permissions');
+        $this->forgetCachedPermissions();
+
+        return $this;
+    }
+
+    /**
+     * L'app per cui vale un permesso dato direttamente: la stessa regola dei ruoli.
+     */
+    public function appIdForPermission(mixed $permission, ?int $appId = null): int
+    {
+        $name = $permission instanceof \Spatie\Permission\Contracts\Permission
+            ? $permission->name
+            : (string) $permission;
+
+        if (! str_starts_with($name, 'manage-')) {
+            return App::ANY;
+        }
+
+        if ($appId !== null) {
+            return $appId;
+        }
+
+        $apps = App::query()->pluck('id');
+
+        if ($apps->isEmpty()) {
+            return App::ANY;
+        }
+
+        throw_if($apps->count() !== 1, \InvalidArgumentException::class,
+            'Il permesso ['.$name.'] vale sui contenuti di un\'app, quindi va dato dicendo '
+            .'quale: lo shard ne ha '.$apps->count().'.');
+
+        return (int) $apps->first();
+    }
+
+    /**
+     * I ruoli con l'app per cui valgono, per la lista di Nova: «Editor (Sardegna Sentieri)».
+     *
+     * Un ruolo che non restringe si mostra senza app, perché un'app non ce l'ha: scriverne una
+     * direbbe che vale solo lì. Ogni ruolo compare una volta sola, anche se la stessa persona
+     * ce l'ha su più app: in quel caso le app stanno insieme, accanto al ruolo.
+     */
+    public function rolesWithAppsLabel(): string
+    {
+        $rows = DB::table(config('permission.table_names.model_has_roles').' as mhr')
+            ->join(config('permission.table_names.roles').' as r', 'r.id', '=', 'mhr.'.app(PermissionRegistrar::class)->pivotRole)
+            ->leftJoin('apps as a', 'a.id', '=', 'mhr.app_id')
+            ->where('mhr.'.config('permission.column_names.model_morph_key'), $this->getKey())
+            ->where('mhr.model_type', $this->getMorphClass())
+            ->orderBy('r.name')
+            ->get(['r.name as role', 'a.name as app']);
+
+        return $rows->groupBy('role')
+            ->map(function ($group, $role) {
+                $apps = $group->pluck('app')->filter()->unique()->implode(', ');
+
+                return $apps === '' ? $role : "{$role} ({$apps})";
+            })
+            ->implode(', ') ?: '—';
+    }
+
+    /**
+     * Esegue qualcosa con un'app come contesto, e rimette com'era quando ha finito.
+     *
+     * Ripristina il **valore di prima**, non azzera: `syncRoles` di spatie chiama `assignRole`
+     * e `removeRole`, che rientrano qui dentro, e azzerare lascerebbe la chiamata esterna a
+     * lavorare senza contesto — cioè, per la regola 1, su tutte le app.
+     */
+    protected function withAppContext(int $appId, callable $callback): mixed
+    {
+        $previous = getPermissionsTeamId();
+        setPermissionsTeamId($appId);
+        $this->unsetRelation('roles')->unsetRelation('permissions');
+
+        try {
+            return $callback();
+        } finally {
+            setPermissionsTeamId($previous);
+            $this->unsetRelation('roles')->unsetRelation('permissions');
+        }
+    }
+
+    /**
+     * Su quale app va scritto questo ruolo.
+     *
+     * Un ruolo che non restringe niente va su `App::ANY`: dire «Administrator sull'app 2»
+     * suggerirebbe un limite che non c'è, e lo legherebbe a un'app che può sparire. Un ruolo
+     * di contenuto vuole un'app vera — l'unica dello shard se ce n'è una sola, altrimenti
+     * quella che gli viene detta.
+     *
+     * @throws \InvalidArgumentException se un ruolo di contenuto non ha un'app
+     */
+    public function appIdForRole(mixed $role, ?int $appId = null): int
+    {
+        if (! $this->roleRestrictsByApp($role)) {
+            return App::ANY;
+        }
+
+        if ($appId !== null) {
+            return $appId;
+        }
+
+        $apps = App::query()->pluck('id');
+
+        // Nessuna app: il ruolo si registra senza restringere. Lo stato «zero app» appartiene
+        // all'installazione, non all'autorizzazione — il seeder di uno shard nuovo crea
+        // l'utente con il suo ruolo prima dell'app, e fermarsi qui lo farebbe fallire. Quando
+        // l'app arriva, il ruolo vale su di essa perché è l'unica.
+        if ($apps->isEmpty()) {
+            return App::ANY;
+        }
+
+        throw_if($apps->count() !== 1, \InvalidArgumentException::class,
+            'Il ruolo ['.$this->roleName($role).'] vale sui contenuti di un\'app, quindi va '
+            .'assegnato dicendo quale: lo shard ne ha '.$apps->count().'.');
+
+        return (int) $apps->first();
+    }
+
+    /**
+     * Un ruolo restringe per app se porta almeno un permesso sui contenuti e non scavalca le
+     * policy.
+     *
+     * `Administrator` ha tutti i permessi `manage-*`, ma `AuthorizesViaBypassRoles` gli dà
+     * ogni cosa su ogni app senza guardare l'app: legarlo a una scriverebbe un limite che
+     * nessun codice applica.
+     */
+    public function roleRestrictsByApp(mixed $role): bool
+    {
+        $name = $this->roleName($role);
+
+        if (in_array($name, RolesPerAppBackfillService::bypassRoleNames(), true)) {
             return false;
         }
 
-        return Assignment::query()
-            ->where('user_id', $this->getKey())
-            ->where('assignable_type', AssignableRegistry::typeOf($model))
-            ->where('assignable_id', $model->getKey())
-            ->exists();
+        $roleClass = app(PermissionRegistrar::class)->getRoleClass();
+
+        return $roleClass::where('name', $name)
+            ->first()
+            ?->permissions
+            ->contains(fn ($permission) => str_starts_with($permission->name, 'manage-'))
+            ?? false;
+    }
+
+    protected function roleName(mixed $role): string
+    {
+        return is_string($role) ? $role : ($role->name ?? (string) $role);
     }
 
     /**
-     * Gli id delle app a cui l'utente è assegnato, per i filtri delle liste.
+     * Assegna un ruolo, sull'app a cui appartiene.
      *
-     * Separato da `isAssignedTo()` perché `indexQuery()` ha bisogno degli id, non di una
-     * risposta per record.
+     * @param  int|null  $appId  l'app su cui il ruolo vale; serve solo per i ruoli di contenuto,
+     *                           e solo dove le app sono più di una
      */
-    public function assignedAppIds(): Collection
+    public function assignRole(...$roles): static
     {
-        return $this->assignedApps()->pluck('apps.id');
+        $appId = (count($roles) && is_int(end($roles))) ? array_pop($roles) : null;
+
+        foreach (collect($roles)->flatten() as $role) {
+            $this->withAppContext(
+                $this->appIdForRole($role, $appId),
+                fn () => $this->spatieAssignRole($role)
+            );
+        }
+
+        return $this;
+    }
+
+    /**
+     * Toglie un ruolo, ovunque sia stato dato.
+     *
+     * Non solo sull'app corrente: chi lo toglie dalla scheda di Nova lo vede sparire, e se una
+     * riga su un'altra app restasse indietro quella persona lo avrebbe ancora senza che si
+     * veda da nessuna parte.
+     */
+    public function removeRole($role): static
+    {
+        $name = $this->roleName($role);
+
+        $roleClass = app(PermissionRegistrar::class)->getRoleClass();
+        $roleIds = $roleClass::where('name', $name)->pluck('id');
+
+        DB::table(config('permission.table_names.model_has_roles'))
+            ->where(config('permission.column_names.model_morph_key'), $this->getKey())
+            ->where('model_type', $this->getMorphClass())
+            ->whereIn(app(PermissionRegistrar::class)->pivotRole, $roleIds)
+            ->delete();
+
+        $this->unsetRelation('roles')->unsetRelation('permissions');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $this;
+    }
+
+    /**
+     * Porta i ruoli dell'utente a essere esattamente questi.
+     *
+     * Non delega in blocco a spatie perché i ruoli di un elenco possono avere destinazioni
+     * diverse: `['Administrator', 'EcEditor']` vuol dire uno su `App::ANY` e l'altro su
+     * un'app vera. E il `detach` di spatie agisce solo sull'app corrente, mentre togliere un
+     * ruolo deve toglierlo da tutte: altrimenti chi lo leva da qui se lo ritrova altrove.
+     *
+     * In transazione: tra il togliere e il rimettere c'è un istante in cui l'utente non ha
+     * ruoli, e se quell'utente è l'amministratore che sta modificando se stesso, un errore a
+     * metà lo chiuderebbe fuori da Nova.
+     *
+     * @param  int|null  $appId  l'app per i ruoli di contenuto, dove le app sono più di una
+     */
+    public function syncRoles(...$roles): static
+    {
+        $appId = (count($roles) && is_int(end($roles))) ? array_pop($roles) : null;
+        $wanted = collect($roles)->flatten()->filter();
+
+        // Prima di toccare niente: se un ruolo di contenuto non ha un'app, si ferma qui, con
+        // i ruoli di prima ancora al loro posto.
+        $destinations = $wanted->mapWithKeys(fn ($role) => [
+            $this->roleName($role) => $this->appIdForRole($role, $appId),
+        ]);
+
+        return DB::transaction(function () use ($wanted, $destinations) {
+            $table = config('permission.table_names.model_has_roles');
+
+            DB::table($table)
+                ->where(config('permission.column_names.model_morph_key'), $this->getKey())
+                ->where('model_type', $this->getMorphClass())
+                ->delete();
+
+            $this->unsetRelation('roles')->unsetRelation('permissions');
+
+            foreach ($wanted as $role) {
+                $this->withAppContext(
+                    $destinations[$this->roleName($role)],
+                    fn () => $this->spatieAssignRole($role)
+                );
+            }
+
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+            return $this;
+        });
     }
 
     /**
@@ -367,19 +690,39 @@ class User extends Authenticatable implements HasMedia, JWTSubject
      */
     public function canEditApp(?int $appId, string $permission): bool
     {
-        return $this->can($permission)
-            && $this->editableAppIds()->contains($appId);
+        return $appId !== null && $this->editableAppIds($permission)->contains($appId);
     }
 
     /**
-     * Le app su cui l'utente può lavorare: quelle di cui è owner più quelle a cui è assegnato.
+     * Le app su cui l'utente può esercitare un permesso: quelle in cui ha un ruolo che lo
+     * porta, più quelle di cui è owner.
      *
-     * È la forma additiva di R3 e R5 in un posto solo: a tabella `assignables` vuota, restituisce
-     * esattamente `ownedAppIds()`, cioè il comportamento di oggi.
+     * Il permesso fa parte della domanda, e non è un dettaglio (oc:9209): chiedendo solo «su
+     * quali app ha un ruolo» risponderebbe di sì anche per un `Sus`, che un ruolo ce l'ha e
+     * permessi no — misurato, gli faceva vedere tutte le tracce dello shard.
+     *
+     * Una query, non il contesto di spatie: le policy di Nova girano una volta per riga, e un
+     * contesto impostato qui resterebbe addosso ai `canSee` dei campi e del menu che vengono
+     * dopo, nella stessa richiesta.
+     *
+     * I ruoli che non restringono stanno su `App::ANY`, che non è un'app: chi li ha passa dal
+     * bypass delle policy, non da qui.
+     *
+     * @param  string  $permission  una delle costanti `MANAGE_*` di `RolesAndPermissionsService`
      */
-    public function editableAppIds(): Collection
+    public function editableAppIds(string $permission): Collection
     {
-        return $this->ownedAppIds()->merge($this->assignedAppIds())->unique()->values();
+        $withPermission = DB::table(config('permission.table_names.model_has_roles').' as mhr')
+            ->join(config('permission.table_names.role_has_permissions').' as rhp', 'rhp.role_id', '=', 'mhr.'.app(PermissionRegistrar::class)->pivotRole)
+            ->join(config('permission.table_names.permissions').' as p', 'p.id', '=', 'rhp.permission_id')
+            ->where('mhr.'.config('permission.column_names.model_morph_key'), $this->getKey())
+            ->where('mhr.model_type', $this->getMorphClass())
+            ->where('p.name', $permission)
+            ->where('mhr.app_id', '!=', App::ANY)
+            ->distinct()
+            ->pluck('mhr.app_id');
+
+        return $this->ownedAppIds()->merge($withPermission)->unique()->values();
     }
 
     /**
