@@ -6,6 +6,15 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Nova\Nova;
 use Wm\WmPackage\Http\Clients\DemClient;
+use Wm\WmPackage\Services\IconSvgService;
+
+// I disegni delle icone dei punti, per nome: ?names=txn-a,txn-b (oc:9231). I nomi che il set non ha
+// non compaiono nella risposta. Va prima di `/{model}/{id}`.
+Route::get('/point-icons', function () {
+    $names = array_slice(array_unique(explode(',', request()->string('names')->toString())), 0, 200);
+
+    return response()->json((object) app(IconSvgService::class)->getSvgMapByName($names));
+})->name('feature-collection-map.point-icons');
 
 // Route per il GeoJSON endpoint del FeatureCollectionMap con formato: /{model}/{id}
 Route::get('/{model}/{id}', function ($model, $id) {

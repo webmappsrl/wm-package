@@ -40,13 +40,14 @@
                     </div>
                 </div>
 
-                <FeatureCollectionMap :geojson-url="geojsonUrlForMap" :inline-geojson="inlineOverride"
+                <FeatureCollectionMap :geojson-url="geojsonUrlForMap" :inline-geojson="mapGeojson"
                     :height="field.height || 500" :show-zoom-controls="field.showZoomControls !== false"
                     :mouse-wheel-zoom="field.mouseWheelZoom !== false" :drag-pan="field.dragPan !== false"
                     :padding="field.padding || 50" :resource-name="resourceName" :resource-id="resourceId"
                     :popup-component="field.popupComponent" :enable-screenshot="false"
                     :enable-slope-chart="false" :legend="field.legend || []"
                     :default-cursor="isPointMode ? 'crosshair' : ''"
+                    :placement-mode="hasContext" :preserve-view-on-reload="hasContext && keepView"
                     @map-click="onMapClick" />
             </div>
         </template>
@@ -57,6 +58,7 @@
 import { FormField, HandlesValidationErrors } from 'laravel-nova';
 import * as toGeoJSON from '@tmcw/togeojson';
 import FeatureCollectionMap from './FeatureCollectionMap.vue';
+import { mergeContext, readPointFromQuery, withoutPointParams } from '../poi-placement/utils.mjs';
 
 function extractFirstLineGeometry(parsed) {
     let geom = null;
@@ -251,6 +253,10 @@ export default {
         return {
             inlineOverride: null,
             pendingGeometry: null,
+            // Le linee disegnate sotto il punto (oc:9231): sfondo, mai inviate con il form.
+            contextFeatures: [],
+            // Vero dopo un clic: la mappa non cambia inquadratura mentre si aggiusta il punto.
+            keepView: false,
             latInput: '',
             lonInput: ''
         };
@@ -293,6 +299,17 @@ export default {
             }
             return accept;
         },
+        hasContext() {
+            return this.isPointMode && this.contextFeatures.length > 0;
+        },
+        mapGeojson() {
+            if (!this.hasContext) {
+                return this.inlineOverride;
+            }
+            const point = this.inlineOverride?.features?.find((f) => f.geometry?.type === 'Point') ?? null;
+
+            return mergeContext(point, this.contextFeatures);
+        },
         geojsonUrlComputed() {
             if (!this.resourceId) {
                 return '';
@@ -314,8 +331,37 @@ export default {
     },
     mounted() {
         this.bootstrapPendingGeometry();
+        this.applyPointFromQuery();
+        this.loadContext();
     },
     methods: {
+        // Il punto cliccato sulla mappa della traccia (oc:9231). Letto una volta, esce dalla URL:
+        // «Crea e aggiungi un altro» non deve riproporlo.
+        applyPointFromQuery() {
+            if (!this.field.contextGeojsonUrl || this.resourceId || !this.isPointMode) {
+                return;
+            }
+            const { pathname, search } = window.location;
+            const point = readPointFromQuery(search);
+            window.history.replaceState(window.history.state, '', withoutPointParams(pathname, search));
+            if (point) {
+                this.applyPointGeometry({ type: 'Point', coordinates: [point.lon, point.lat] });
+            }
+        },
+        async loadContext() {
+            if (!this.field.contextGeojsonUrl || !this.isPointMode) {
+                return;
+            }
+            try {
+                const response = await fetch(this.field.contextGeojsonUrl);
+                if (response.ok) {
+                    this.contextFeatures = mergeContext(null, (await response.json()).features)?.features ?? [];
+                }
+            } catch (error) {
+                // Senza la traccia sotto, il form si usa comunque.
+                console.warn('Context not loaded:', error);
+            }
+        },
         applyPointGeometry(geometry) {
             if (!geometry || geometry.type !== 'Point' || !geometry.coordinates?.length) {
                 return;
@@ -353,6 +399,8 @@ export default {
                 this.inlineOverride = null;
                 return;
             }
+            // Come per il clic: chi scrive le coordinate non deve perdere di vista la traccia (oc:9231).
+            this.keepView = true;
             const geometry = { type: 'Point', coordinates: [lon, lat] };
             this.pendingGeometry = geometry;
             this.inlineOverride = {
@@ -422,6 +470,7 @@ export default {
             if (!file) {
                 return;
             }
+            this.keepView = false;
             const reader = new FileReader();
             const fileName = file.name || '';
             reader.onload = async (ev) => {
@@ -516,6 +565,7 @@ export default {
             if (!this.isPointMode) {
                 return;
             }
+            this.keepView = true;
             const geometry = { type: 'Point', coordinates: [lon, lat] };
             this.applyPointGeometry(geometry);
         },

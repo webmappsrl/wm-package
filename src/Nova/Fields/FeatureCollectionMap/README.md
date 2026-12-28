@@ -67,6 +67,17 @@ Il campo è automaticamente impostato come `onlyOnDetail()`.
 | `extentMargin(float $ratio)` | Allarga l'inquadratura iniziale di `$ratio` per lato (0.3 = 30% di larghezza e altezza). Le feature con `context: true` non entrano mai nel fit | `0` |
 | `lockZoomOut(bool $enabled)` | Dopo l'inquadratura iniziale non si può allontanare la vista oltre quella; lo zoom in resta libero | `false` |
 | `stackedTooltip(bool $enabled)` | Tooltip con tutte le linee sotto il mouse, una per riga e senza doppioni, invece della sola più in alto; prima le feature con `tooltipOrder` (oc:8776) | `false` |
+| `contextGeojsonUrl(?string $url)` | Nel form di un punto, linee disegnate sotto come sfondo, mai salvate; attiva anche la lettura di `lon` e `lat` dalla URL (oc:9231) | `null` |
+
+### Icone dei punti
+
+Una feature `Point` con `pointIcon` (nome di un'icona del set dello shard) si disegna con l'icona bianca su un cerchio di colore `pointIconColor` (default `darkorange`). Senza nome, o se il set non ha quell'icona, resta un cerchio di colore `pointFillColor`. `pointStrokeColor` è il contorno di entrambi. I POI della traccia prendono icona e colori dal loro primo poi type con un'icona, o dal primo se nessuno ce l'ha; i colori stanno nelle sue `properties`: `color` per lo sfondo (senza, `POI_MAP_COLOR` nel `.env` dello shard, e senza nemmeno quello arancione) e `borderColor` per il contorno (default bianco), in esadecimale. Valgono solo qui: all'app e al sito non si inviano. `pointZIndex` (un numero, facoltativo) disegna il punto sopra quelli vicini. I disegni non viaggiano nel GeoJSON: la mappa li chiede una volta sola a `GET /nova-vendor/feature-collection-map/point-icons?names=txn-a,txn-b`.
+
+### Creare un POI dalla mappa di una traccia (oc:9231)
+
+La mappa di `Nova\EcTrack` è `EcTrackMap`, che estende questo campo e ha in più `addPointAction(?string $createUrl)`: un pulsante «Aggiungi EC POI» dentro la mappa del dettaglio. Il clic successivo, anche sopra una linea o un punto, apre `$createUrl` con `lon` e `lat` in più. Le altre Resource usano il campo comune, che offre solo lo slot `map-controls` e la prop `placementMode` a chi vuole disegnare comandi propri.
+
+Il pulsante c'è per chi passa `EcPoiPolicy::createForTrack()`. Il form di `Nova\EcPoi` si apre con punto, app e traccia di partenza; dopo il salvataggio il POI si collega a quella traccia. Uno shard che calcola i collegamenti per vicinanza lo spegne con `wm-package.attach_new_poi_to_source_track` (`ATTACH_NEW_POI_TO_SOURCE_TRACK`, default `true`).
 
 ### Esempio Completo
 

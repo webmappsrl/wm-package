@@ -24,6 +24,7 @@ use Wm\WmPackage\Nova\Actions\ReverseTrackDirectionAction;
 use Wm\WmPackage\Nova\Actions\TranslateModelAction;
 use Wm\WmPackage\Nova\Actions\UploadTrackFile;
 use Wm\WmPackage\Nova\Cards\ApiLinksCard\EcTrackApiLinksCard;
+use Wm\WmPackage\Nova\Fields\FeatureCollectionMap\src\EcTrackMap;
 use Wm\WmPackage\Nova\Fields\TrackColor\src\TrackColor;
 use Wm\WmPackage\Nova\Filters\FeaturesByLayerFilter;
 use Wm\WmPackage\Nova\Filters\FeaturesExcludeByIds;
@@ -54,6 +55,7 @@ class EcTrack extends AbstractEcResource
     use HasWalkabilityTab;
     use MultiLinestringResourceTrait {
         fields as protected fieldsTrait;
+        geometryField as protected baseGeometryField;
     }
 
     public static function label(): string
@@ -102,6 +104,32 @@ class EcTrack extends AbstractEcResource
             // stessa pagina confondono chi la usa — su uno shard la rimozione era stata fatta
             // come override locale, quindi ogni altro consumer vedeva il doppione (oc:8951).
         ];
+    }
+
+    /** La mappa della traccia, con il pulsante per aggiungerle un EC POI (oc:9231). */
+    protected function geometryField(NovaRequest $request): EcTrackMap
+    {
+        $field = $this->baseGeometryField($request, EcTrackMap::class);
+
+        // Il pulsante c'è solo nella detail view: altrove `fields()` non deve interrogare la policy.
+        return $request->isResourceDetailRequest() ? $field->addPointAction($this->addPoiUrl($request)) : $field;
+    }
+
+    /**
+     * Il form di creazione del POI aperto da questa traccia, o null se l'utente non può. Senza
+     * `viaRelationship` apposta: Nova non collega da sé, se ne occupa `EcPoi::afterCreate()`.
+     */
+    private function addPoiUrl(NovaRequest $request): ?string
+    {
+        $track = $this->resource;
+        if (! $track instanceof \Wm\WmPackage\Models\EcTrack || ! $track->exists || ! EcPoi::canCreateForTrack($request, $track)) {
+            return null;
+        }
+
+        return '/resources/'.EcPoi::uriKey().'/new?'.http_build_query([
+            'viaResource' => static::uriKey(),
+            'viaResourceId' => $track->getKey(),
+        ]);
     }
 
     /**

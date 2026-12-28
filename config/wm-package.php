@@ -123,6 +123,12 @@ return [
     ],
     'ec_track_table' => env('EC_TRACK_TABLE', 'ec_tracks'),
     'ec_track_model' => env('EC_TRACK_MODEL', 'App\Models\EcTrack'),
+    // oc:9231: il POI creato dal pulsante sulla mappa di una traccia si collega a quella traccia. Uno
+    // shard che calcola i collegamenti per vicinanza lo mette a false.
+    'attach_new_poi_to_source_track' => env('ATTACH_NEW_POI_TO_SOURCE_TRACK', true),
+    // oc:9231: colore predefinito dei POI sulla mappa della traccia in Nova, in esadecimale (`#RRGGBB`).
+    // Vince il `color` nelle `properties` del poi type; senza nessuno dei due, arancione.
+    'poi_map_color' => env('POI_MAP_COLOR'),
     'ec_poi_track_pivot_table' => env('EC_POI_TRACK_PIVOT_TABLE', 'ec_poi_ec_track'),
     'default_layer_mode' => env('DEFAULT_LAYER_MODE', 'auto'),
 

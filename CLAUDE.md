@@ -127,6 +127,7 @@ questo file, perché vanno lette sempre.
 | Catene di job delle EcTrack | cosa accodano le catene di creazione, aggiornamento, DEM e inversione, la pubblicazione di ripiego quando un job fallisce, perché l'elevation chart è fuori dal flusso | [docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md](docs/knowledge/9050-modifiche-alle-tappe-salvate-in-nova-non-visibili-in-app.md) |
 | Cosa si modifica di un'istanza in Nova | form di edit della `TrailApplication` in istruttoria: valori manuali DEM, Denominazione solo sulle istanze d'ufficio, geometria mai, nome delle istanze dello sportello solo dal canale, niente storico | [docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md](docs/knowledge/9180-denominazione-non-modificabile-in-istanza.md) |
 | Dettaglio degli errori di Nova | riquadro con i messaggi di un 422 (anche dentro un Flexible) e del 500 accanto al toast fisso, codice di riferimento nel log, perché due handler, cosa controllare quando si aggiorna Nova | [docs/knowledge/9181-dettaglio-degli-errori-di-nova.md](docs/knowledge/9181-dettaglio-degli-errori-di-nova.md) |
+| Aggiungere un POI dalla mappa della traccia | pulsante di `EcTrackMap` e chi lo vede, collegamento alla traccia di partenza e come si spegne, colori dei POI dal poi type o da `POI_MAP_COLOR` (solo in Nova), icone nuove che non arrivano agli shard esistenti | [docs/knowledge/9231-avvisi-puntuali-sulla-mappa.md](docs/knowledge/9231-avvisi-puntuali-sulla-mappa.md) |
 
 ## Procedure
 

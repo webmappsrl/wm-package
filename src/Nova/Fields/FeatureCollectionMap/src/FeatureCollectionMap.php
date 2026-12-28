@@ -417,6 +417,17 @@ class FeatureCollectionMap extends Field
     }
 
     /**
+     * Linee da disegnare sotto il punto nel form (oc:9231), prese da un altro GeoJSON. Sono solo
+     * sfondo: non si salvano. Con il contesto il form legge `lon` e `lat` dalla URL.
+     *
+     * @return $this
+     */
+    public function contextGeojsonUrl(?string $url): static
+    {
+        return $this->withMeta(['contextGeojsonUrl' => $url]);
+    }
+
+    /**
      * Prepare the field for JSON serialization.
      *
      * @return array<string, mixed>

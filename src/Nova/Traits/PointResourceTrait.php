@@ -11,13 +11,19 @@ trait PointResourceTrait
     {
         return [
             ...parent::fields($request),
-            FeatureCollectionMap::make('Geometry', 'geometry')
-                ->hideFromIndex()
-                ->required()
-                // required() disegna solo l'asterisco: la regola vera serve, altrimenti una
-                // creazione senza geometria finisce in un 500 sul NOT NULL (oc:9181). Solo in
-                // creazione: in update il campo mappa non invia la geometria se non la si tocca.
-                ->creationRules('required'),
+            $this->geometryField($request),
         ];
+    }
+
+    /** Il campo mappa della geometria: una Resource lo ridefinisce per aggiungervi opzioni. */
+    protected function geometryField(NovaRequest $request): FeatureCollectionMap
+    {
+        return FeatureCollectionMap::make('Geometry', 'geometry')
+            ->hideFromIndex()
+            ->required()
+            // required() disegna solo l'asterisco: la regola vera serve, altrimenti una
+            // creazione senza geometria finisce in un 500 sul NOT NULL (oc:9181). Solo in
+            // creazione: in update il campo mappa non invia la geometria se non la si tocca.
+            ->creationRules('required');
     }
 }
