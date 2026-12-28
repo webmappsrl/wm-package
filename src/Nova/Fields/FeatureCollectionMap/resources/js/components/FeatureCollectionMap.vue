@@ -9,6 +9,11 @@
         <div class="map-wrapper">
             <div ref="mapContainer" class="map-container" :class="{ 'map-loading': isLoading }"></div>
 
+            <!-- Comandi di chi riusa la mappa, in alto a destra (oc:9231). -->
+            <div v-if="$slots['map-controls']" class="map-controls">
+                <slot name="map-controls" />
+            </div>
+
             <div v-if="legend && legend.length" class="map-legend" data-test="map-legend">
                 <div v-for="(item, i) in legend" :key="i" class="map-legend-item">
                     <span class="map-legend-sample"
@@ -85,6 +90,7 @@ import { technicalDataRows } from '../technical-data/utils.mjs';
 import { expandExtent, featuresForFit } from '../map-fit/utils.mjs';
 import { lineLabelFeatures, lineStyles } from '../line-style/utils.mjs';
 import { stackedTooltipText } from '../tooltip/utils.mjs';
+import { missingIconNames, pointIconDataUri, pointZIndex } from '../point-icons/utils.mjs';
 
 // OpenLayers imports
 import Map from 'ol/Map';
@@ -97,13 +103,20 @@ import GeoJSON from 'ol/format/GeoJSON';
 import Overlay from 'ol/Overlay';
 import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
-import { Style, Fill, Stroke, Text, Circle as CircleStyle } from 'ol/style';
+import { Style, Fill, Icon, Stroke, Text, Circle as CircleStyle } from 'ol/style';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import { defaults as defaultControls } from 'ol/control';
 import { defaults as defaultInteractions } from 'ol/interaction';
 
 // html2canvas import
 import html2canvas from 'html2canvas';
+
+// Lato in pixel dell'icona di un punto, contorno bianco compreso (oc:9231).
+const POINT_ICON_SIZE = 20;
+
+// Disegni delle icone già chiesti al server, per nome: `null` = il set non ce l'ha. Vale per tutte
+// le mappe della pagina, così la stessa icona si scarica una volta sola (oc:9231).
+const pointIconCache = {};
 
 // Minimo dell'intervallo di aggiornamento delle posizioni live (oc:9040).
 const MIN_LIVE_POSITIONS_REFRESH_SECONDS = 10;
@@ -193,6 +206,11 @@ export default {
         defaultCursor: {
             type: String,
             default: ''
+        },
+        /** Ogni clic è una posizione, anche sopra una linea o un punto: niente link, popup né tooltip (oc:9231). */
+        placementMode: {
+            type: Boolean,
+            default: false
         },
         enableSlopeChart: {
             type: Boolean,
@@ -338,6 +356,42 @@ export default {
             return `/resources/${props.resourceName}/${currentFeatureId.value}`;
         };
 
+        // L'icona del punto, o null se il punto non ne ha una o il disegno non c'è (ancora).
+        const pointIconImage = (featureProps) => {
+            const src = pointIconDataUri(
+                pointIconCache[featureProps.pointIcon],
+                featureProps.pointIconColor,
+                featureProps.pointStrokeColor
+            );
+
+            return src ? new Icon({ src, width: POINT_ICON_SIZE, height: POINT_ICON_SIZE }) : null;
+        };
+
+        // Scarica i disegni che mancano e ridisegna. Senza risposta i punti restano cerchi, e la
+        // richiesta si ripete al caricamento successivo.
+        const loadPointIcons = async (features) => {
+            const names = missingIconNames(features, pointIconCache);
+            if (names.length === 0) {
+                return;
+            }
+            try {
+                const query = new URLSearchParams({ names: names.join(',') });
+                const response = await fetch(`/nova-vendor/feature-collection-map/point-icons?${query}`, {
+                    headers: { Accept: 'application/json' }
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const icons = await response.json();
+                names.forEach((name) => {
+                    pointIconCache[name] = icons[name] ?? null;
+                });
+                vectorSource.value?.changed();
+            } catch (error) {
+                console.warn('Point icons not loaded, points stay circles:', error);
+            }
+        };
+
         // Style function for features (resolution = metri per pixel, usata anche per callback getAdditionalPointStyles)
         const getFeatureStyle = (feature, resolution) => {
             const featureProps = feature.getProperties();
@@ -408,9 +462,10 @@ export default {
                     }
                     return styles;
                 } else {
-                    // Stile normale con un solo colore
+                    // Stile normale con un solo colore, o l'icona del punto se c'è (oc:9231)
+                    const iconImage = pointIconImage(featureProps);
                     let styles = [new Style({
-                        image: new CircleStyle({
+                        image: iconImage || new CircleStyle({
                             radius: baseRadius,
                             fill: new Fill({
                                 color: fillColor
@@ -419,7 +474,8 @@ export default {
                                 color: strokeColor,
                                 width: strokeWidth
                             })
-                        })
+                        }),
+                        zIndex: pointZIndex(featureProps)
                     })];
                     if (props.getAdditionalPointStyles) {
                         const extra = props.getAdditionalPointStyles(feature, resolution);
@@ -491,6 +547,7 @@ export default {
 
             vectorSource.value.clear();
             vectorSource.value.addFeatures(features);
+            loadPointIcons(data.features);
 
             // Etichette su feature separate, fuori da fit, tooltip, popup e profilo (oc:8747).
             if (labelSource.value) {
@@ -655,6 +712,11 @@ export default {
 
         // Handle map click
         const handleClick = (event) => {
+            if (props.placementMode) {
+                const [lon, lat] = toLonLat(event.coordinate);
+                emit('map-click', { lon, lat });
+                return;
+            }
             const pixel = event.pixel;
             const features = map.value.getFeaturesAtPixel(pixel, { layerFilter: isHitLayer });
 
@@ -670,6 +732,11 @@ export default {
 
         // Handle pointer move for cursor change and tooltip
         const handlePointerMove = (event) => {
+            if (props.placementMode) {
+                map.value.getTargetElement().style.cursor = 'crosshair';
+                tooltipVisible.value = false;
+                return;
+            }
             const pixel = event.pixel;
             const feature = map.value.forEachFeatureAtPixel(
                 pixel,
@@ -1025,6 +1092,24 @@ export default {
 
 .map-wrapper {
     position: relative;
+}
+
+/* Fuori dai comandi la mappa si trascina e si clicca come sempre. */
+.map-controls {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 5;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    max-width: calc(100% - 56px);
+    pointer-events: none;
+}
+
+.map-controls :slotted(button) {
+    pointer-events: auto;
 }
 
 /* Il riquadro non intercetta il drag fuori da sé: il wrapper non ha pointer-events propri. */

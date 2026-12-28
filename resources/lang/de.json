@@ -183,5 +183,8 @@
     "The request failed (:status).": "Die Anfrage ist fehlgeschlagen (:status).",
     "…and :count more": "…und :count weitere",
     "block :position": "Block :position",
-    "The :field field is required in at least one language.": "Das Feld :field ist in mindestens einer Sprache erforderlich."
+    "The :field field is required in at least one language.": "Das Feld :field ist in mindestens einer Sprache erforderlich.",
+    "Add EC POI": "EC POI hinzufügen",
+    "Cancel adding POI": "Abbrechen",
+    "Click the point on the map. Press Esc to cancel.": "Klicke auf den Punkt auf der Karte. Mit Esc abbrechen."
 }

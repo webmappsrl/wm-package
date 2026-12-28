@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 use Wm\WmPackage\Models\EcPoi;
+use Wm\WmPackage\Models\EcTrack;
 use Wm\WmPackage\Policies\Concerns\AuthorizesViaBypassRoles;
 use Wm\WmPackage\Services\RolesAndPermissionsService;
 
@@ -43,6 +44,15 @@ class EcPoiPolicy
     public function create(User $user)
     {
         return $user->can(RolesAndPermissionsService::MANAGE_EC_POIS);
+    }
+
+    /**
+     * Chi può creare un POI partendo da una traccia (oc:9231): serve il permesso sui POI proprio
+     * sull'app di quella traccia, perché il POI nasce lì.
+     */
+    public function createForTrack(User $user, EcTrack $track): bool
+    {
+        return $user->canEditApp($track->app_id, RolesAndPermissionsService::MANAGE_EC_POIS);
     }
 
     /**

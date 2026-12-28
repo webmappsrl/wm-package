@@ -779,5 +779,8 @@
     "The request failed (:status).": "La richiesta non è riuscita (:status).",
     "…and :count more": "…e altri :count",
     "block :position": "blocco :position",
-    "The :field field is required in at least one language.": "Il campo :field è obbligatorio in almeno una lingua."
+    "The :field field is required in at least one language.": "Il campo :field è obbligatorio in almeno una lingua.",
+    "Add EC POI": "Aggiungi EC POI",
+    "Cancel adding POI": "Annulla",
+    "Click the point on the map. Press Esc to cancel.": "Clicca il punto sulla mappa. Premi Esc per annullare."
 }

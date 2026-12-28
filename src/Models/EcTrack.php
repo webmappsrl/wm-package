@@ -2,7 +2,6 @@
 
 namespace Wm\WmPackage\Models;
 
-use Laravel\Nova\Actions\Actionable;
 use App\Models\User;
 use ChristianKuri\LaravelFavorite\Traits\Favoriteable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Nova\Actions\Actionable;
 use Laravel\Scout\Searchable;
 use Wm\WmPackage\Models\Abstracts\MultiLineString;
 use Wm\WmPackage\Models\Interfaces\LayerRelatedModel;
@@ -40,7 +40,6 @@ class EcTrack extends MultiLineString implements LayerRelatedModel, PrintableMod
     // porta la relazione, e con quella la Resource mostra il riquadro nella detail view
     // (oc:9158). Chi lo vede lo decide la Resource del log, non questo trait.
     use Actionable;
-
     use EcFeatureTrait, Favoriteable, HasDemClassification, NormalizesHexColor, Printable, Searchable, TaxonomyAbleModel, TaxonomyWhereAbleModel;
 
     public const DEFAULT_COLOR_HEX = '#FF0000';
@@ -1051,18 +1050,25 @@ class EcTrack extends MultiLineString implements LayerRelatedModel, PrintableMod
             }
         }
 
-        $relatedPoi = $this->ecPois ?? collect();
+        $relatedPoi = $this->ecPois()->with('taxonomyPoiTypes')->get();
         foreach ($relatedPoi as $poi) {
             $poiFeature = $poi->getGeojson();
             if ($poiFeature) {
                 $lang = app()->getLocale();
                 $tooltip = $poi->getTranslation('name', $lang) ?: $poi->getTranslation('name', 'it');
                 $linkPath = trim(config('nova.path', '/nova'), '/').'/resources/ec-pois/'.$poi->id;
+                $poiType = $this->mapPoiType($poi);
+                $poiColor = $poiType?->mapColor('color') ?? $this->defaultMapPoiColor($poiType);
 
                 $poiFeature['properties'] = [
                     ...($poiFeature['properties'] ?? []),
                     'tooltip' => $tooltip ?? '',
                     'pointRadius' => 4,
+                    // Solo il nome: il disegno lo chiede la mappa a `point-icons` (oc:9231).
+                    'pointIcon' => $poiType?->icon,
+                    'pointIconColor' => $poiColor,
+                    'pointFillColor' => $poiColor,
+                    'pointStrokeColor' => $poiType?->mapColor('borderColor') ?? 'white',
                     'link' => url($linkPath),
                 ];
                 $features[] = $poiFeature;
@@ -1073,6 +1079,21 @@ class EcTrack extends MultiLineString implements LayerRelatedModel, PrintableMod
             'type' => 'FeatureCollection',
             'features' => $features,
         ];
+    }
+
+    /** Il type che dà icona e colori a un POI sulla mappa della traccia: il primo con un'icona, o il primo. */
+    protected function mapPoiType(EcPoi $poi): ?TaxonomyPoiType
+    {
+        /** @var Collection<int, TaxonomyPoiType> $types */
+        $types = $poi->taxonomyPoiTypes;
+
+        return $types->first(fn (TaxonomyPoiType $type) => filled($type->icon)) ?? $types->first();
+    }
+
+    /** Lo sfondo di un POI quando il suo type non ha `color`: quello dello shard, o l'arancione dell'app. */
+    protected function defaultMapPoiColor(?TaxonomyPoiType $type): string
+    {
+        return TaxonomyPoiType::hexColor(config('wm-package.poi_map_color')) ?? 'darkorange';
     }
 
     public function getFeatureMap($geometry = null)

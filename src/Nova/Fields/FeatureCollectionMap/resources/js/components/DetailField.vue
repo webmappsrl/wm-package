@@ -12,8 +12,13 @@
                 :stacked-tooltip="field.stackedTooltip === true"
                 :resource-name="resourceName"
                 :resource-id="resourceId || (resource && resource.id && resource.id.value)"
+                :placement-mode="placementMode" @map-click="$emit('map-click', $event)"
                 @feature-click="handleFeatureClick" @map-ready="handleMapReady" @popup-open="handlePopupOpen"
-                @popup-close="handlePopupClose" />
+                @popup-close="handlePopupClose">
+                <template v-if="$slots['map-controls']" #map-controls>
+                    <slot name="map-controls" />
+                </template>
+            </FeatureCollectionMap>
 
             <!-- La legenda del marker live si mostra solo se PostHog è configurato: senza, non
                  arriva nessuna posizione e annunciarla sarebbe una promessa non mantenuta. -->
@@ -32,6 +37,7 @@
 
 <script>
 import FeatureCollectionMap from './FeatureCollectionMap.vue';
+import { geojsonHash } from '../point-icons/utils.mjs';
 
 export default {
     name: 'DetailFeatureCollectionMap',
@@ -40,7 +46,20 @@ export default {
         FeatureCollectionMap
     },
 
-    props: ['index', 'resource', 'resourceName', 'resourceId', 'field'],
+    props: {
+        index: {},
+        resource: {},
+        resourceName: {},
+        resourceId: {},
+        field: {},
+        /** Il campo che riusa questo dettaglio sta facendo scegliere un punto: la mappa non si ricarica (oc:9231). */
+        placementMode: {
+            type: Boolean,
+            default: false
+        }
+    },
+
+    emits: ['map-click'],
 
     data() {
         return {
@@ -48,6 +67,7 @@ export default {
             lastUpdatedAt: null,
             pollInterval: null,
             lastGeojsonHash: null,
+            reloadPending: false,
             clickHandler: null,
             inertiaStartHandler: null
         };
@@ -103,6 +123,15 @@ export default {
         // Clear polling interval
         if (this.pollInterval) {
             clearInterval(this.pollInterval);
+        }
+    },
+
+    watch: {
+        placementMode(active) {
+            if (!active && this.reloadPending) {
+                this.reloadPending = false;
+                this.forceMapReload();
+            }
         }
     },
 
@@ -183,6 +212,12 @@ export default {
             this.forceMapReload();
         },
         forceMapReload() {
+            // Mentre si sceglie il punto la mappa non si muove sotto il mouse: si ricarica dopo.
+            if (this.placementMode) {
+                this.reloadPending = true;
+                return;
+            }
+
             // Update refresh key to force URL change
             this.mapRefreshKey = Date.now();
 
@@ -201,6 +236,7 @@ export default {
         },
         async checkForGeojsonUpdates() {
             // Check if GeoJSON has changed by fetching and comparing hash
+            if (this.placementMode) return;
             try {
                 const modelName = this.resourceName;
                 const id = this.resourceId || (this.resource && this.resource.id && this.resource.id.value);
@@ -211,13 +247,7 @@ export default {
                 const response = await fetch(url);
                 if (response.ok) {
                     const data = await response.json();
-                    // Create a simple hash from feature count and IDs
-                    const featureIds = (data.features || [])
-                        .map(f => f.properties?.model_id || f.properties?.id || f.id)
-                        .filter(id => id != null)
-                        .sort()
-                        .join(',');
-                    const hash = `${data.features?.length || 0}-${featureIds}`;
+                    const hash = geojsonHash(data);
 
                     if (this.lastGeojsonHash && this.lastGeojsonHash !== hash) {
                         console.log('GeoJSON changed, refreshing map', {
