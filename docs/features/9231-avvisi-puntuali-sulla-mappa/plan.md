@@ -1,5 +1,5 @@
 > Ticket: oc:9231
-> Stato: approvato il 2026-12-28
+> Stato: seguito, con 4 divergenze annotate in notes.md
 
 # Aggiungere un POI dalla mappa di una traccia — piano
 
